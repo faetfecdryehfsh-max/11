@@ -1,0 +1,870 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kita — earnings · AppPilot Admin</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#131f31;--panel2:#0e1929;--line:#2a3b54;--muted:#a7b6ca;--text:#edf4ff;--blue:#4f83ff;--green:#28b77a;--red:#e05b67;--amber:#d6a34a}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 12% 0%,#1a3152 0,transparent 38%),var(--bg);color:var(--text);font:15px system-ui,-apple-system,sans-serif;padding:20px}
+main{max-width:980px;margin:auto}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}h1{font-size:25px;margin:4px 0}h2{font-size:17px;margin:0 0 12px}.sub,.muted,small{color:var(--muted)}.sub{margin:4px 0 18px;max-width:740px;line-height:1.5}
+.pill{border:1px solid var(--line);border-radius:999px;padding:7px 11px;color:var(--muted);font-size:12px}.pill.ok{color:#8ce5bd;border-color:#24684c;background:#123527}.pill.bad{color:#ffadb4;border-color:#73343d;background:#351b24}
+section{background:linear-gradient(145deg,#17263a,#111c2d);border:1px solid var(--line);border-radius:16px;padding:17px;margin:14px 0;box-shadow:0 14px 40px #0002}
+label{display:block;color:#c2d1e4;margin:10px 0 6px;font-size:13px}select,input,textarea,button{font:inherit;width:100%;border-radius:10px;padding:11px 12px;border:1px solid #40536d;background:#0b1727;color:var(--text);min-height:43px}
+button{background:var(--blue);border:0;font-weight:650;cursor:pointer}button.secondary{background:#2b3d56}button.danger{background:#8e3542}button:disabled{opacity:.45;cursor:not-allowed}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.triple{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.device-meta{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.tag{background:#0c1929;border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:12px;color:#c5d4e8}.note{border-left:3px solid var(--amber);padding:9px 12px;background:#2a2418;color:#ead6aa;border-radius:6px;line-height:1.5;font-size:13px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#091421;padding:12px;border-radius:10px;min-height:80px;max-height:300px;overflow:auto;color:#c8dcf5}#devices{display:flex;flex-direction:column;gap:8px}.device{padding:11px;border:1px solid var(--line);background:var(--panel2);border-radius:10px;cursor:pointer}.device.active{border-color:var(--blue);background:#162b49}.hidden{display:none!important}
+@media(max-width:650px){body{padding:12px}.triple{grid-template-columns:1fr}.grid{grid-template-columns:1fr}section{padding:14px}}
+#cloudVideoBox:fullscreen{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;overflow:hidden;background:#000;display:flex;align-items:center;justify-content:center;z-index:2147483647;touch-action:none}
+#cloudVideoBox:fullscreen #cloudVideo{display:block;width:100%;height:100%;max-height:none;min-height:0;object-fit:contain}
+#cloudVideoBox:fullscreen #cloudPointer{display:none!important}
+#cloudVideoBox:fullscreen::-webkit-media-controls{display:none!important}
+</style></head>
+<body><main>
+<div class="top"><div><h1>Kita — earnings · AppPilot Admin</h1><div class="sub">Unrestricted cloud console for ten independently configured features. Devices register automatically after Accessibility is enabled. No PIN or local HTTPS pairing is used here.</div></div><span id="connection" class="pill">Connecting to Firebase…</span></div>
+
+<section><h2>Discovered devices</h2><div id="devices" class="muted">Waiting for devices…</div><div class="grid" style="margin-top:10px"><button id="cleanLegacyDevices" class="secondary">Remove stale legacy OFFLINE entries</button><button id="deleteSelectedDevice" class="danger">Delete selected device record</button></div><small>Removes only old records without a stable hardwareId that have been offline over 10 minutes.</small><div id="deviceInfo" class="device-meta"></div></section>
+
+<div id="controls" class="hidden">
+
+<section><h2>Independent app selections</h2><p class="muted">Every feature has its own package and its own switch. Changing one never changes another. Search filters every package list without changing the saved selection.</p><label for="packageSearch">Search installed apps by name or package ID</label><input id="packageSearch" type="search" placeholder="Type an app name or package ID…" autocomplete="off">
+<div class="triple"><div><label>Feature 1 · App detection</label><select id="target1"></select><small>When this app opens, the configured website is shown full-screen.</small></div><div><label>Feature 2 · Automation</label><select id="target2"></select></div><div><label>Feature 3 · Remote OPEN</label><select id="target3"></select></div></div>
+<div class="triple" style="margin-top:14px"><div><label>Feature 4 · Touch block</label><select id="target4"></select></div><div><label>Feature 5 · Smart form</label><select id="target5"></select></div><div><label>Feature 6 · Node control</label><select id="target6"></select></div></div>
+<div class="triple" style="margin-top:14px"><div><label>Feature 7 · Website tasks</label><select id="target7"></select></div><div><label>Feature 8 · UI structure</label><select id="target8"></select></div><div><label>Feature 9 · Event metadata</label><select id="target9"></select></div></div>
+<div style="margin-top:14px"><label>Kiosk · App to keep in foreground</label><select id="targetKiosk"></select></div>
+<div class="grid" style="margin-top:14px"><label><input type="checkbox" id="feature1Enabled" checked style="width:auto;min-height:0"> Feature 1 ON</label><label><input type="checkbox" id="feature2Enabled" checked style="width:auto;min-height:0"> Feature 2 ON</label><label><input type="checkbox" id="feature3Enabled" checked style="width:auto;min-height:0"> Feature 3 ON</label><label><input type="checkbox" id="feature4Enabled" style="width:auto;min-height:0"> Feature 4 ON</label><label><input type="checkbox" id="feature5Enabled" style="width:auto;min-height:0"> Feature 5 ON</label><label><input type="checkbox" id="kioskEnabled" style="width:auto;min-height:0"> Kiosk ON</label></div>
+<small id="kioskStatus">Kiosk status not reported yet.</small>
+<div class="note" style="margin-top:10px">Blank Feature 8/9 target means every foreground app is monitored. Kiosk is best-effort; it is not Device Owner / Lock Task.</div>
+<button id="saveTargets" style="margin-top:14px">Save all selections and switches</button></section>
+
+<section><h2>Feature 1 · Website + protected keywords</h2><div><label>Website URL for the selected Feature 1 app</label><input id="feature1Website" type="url" placeholder="https://example.com"><button id="saveFeature1Website" class="secondary" style="margin-top:9px">Save website</button></div>
+<div style="margin-top:14px"><label>Protected keywords (one per line or comma-separated)</label><textarea id="feature1Keywords" rows="4" placeholder="password&#10;sign in&#10;verification code"></textarea><div class="grid" style="margin-top:8px"><button id="saveFeature1Keywords" class="secondary">Save keywords</button><button id="saveFeature1KeywordToggle" class="secondary">Toggle keyword protection</button></div><label style="margin-top:8px"><input type="checkbox" id="feature1KeywordProtection" style="width:auto;min-height:0"> Keyword protection active (OFF = WebView never self-closes)</label><p id="feature1ProtectionStatus" class="muted">Protection status not reported.</p></div></section>
+
+<section><h2>Feature 2 · Automation</h2><label>Command argument</label><input id="argument" placeholder="Text to find/tap, scroll direction, or wait milliseconds">
+<div class="grid"><button data-command="SCRAPE">SCRAPE accessible text</button><button data-command="FIND">FIND text</button><button data-command="TAP">TAP matching text</button><button data-command="TYPE">TYPE into focused field</button><button data-command="SCROLL">SCROLL down</button><button class="secondary" data-command="SCROLL" data-argument="up">SCROLL up</button><button data-command="SWIPE">SWIPE</button><button data-command="LONG_PRESS">LONG PRESS</button><button data-command="WAIT">WAIT</button><button data-command="BACK">BACK</button><button data-command="HOME">HOME</button><button data-command="RECENTS">RECENTS</button><button data-command="NOTIFICATIONS">NOTIFICATIONS</button><button data-command="QUICK_SETTINGS">QUICK SETTINGS</button></div>
+<label style="margin-top:12px">Typed sequence — one command per line</label><textarea id="typedSequence" rows="5" placeholder="OPEN WhatsApp&#10;WAIT FOR 1s&#10;TAP Camera&#10;SCROLL UP"></textarea><button id="runTypedSequence" style="margin-top:8px">Run sequence</button></section>
+
+<section><h2>Feature 3 · Remote app control</h2><div class="grid"><button data-command="OPEN">OPEN selected app</button><button class="secondary" data-command="CLOSE">CLOSE · Home</button><button class="secondary" data-command="DISMISS_SELECTED_RECENT">Swipe out of Recents</button></div></section>
+
+<section><h2>Feature 4 · Physical control block</h2><div class="grid"><button id="feature4On">Turn ON</button><button id="feature4Off" class="secondary">Turn OFF</button></div><p id="feature4State" class="muted">Feature 4 status unavailable.</p><div class="note">Local emergency release on the phone: hold Volume Up + Volume Down together.</div></section>
+
+<section><h2>Feature 5 · Smart form</h2><div class="grid"><button id="detectFormFields">Detect accessible fields</button><button id="fillFormFields" class="secondary">Fill reviewed values</button></div><label>Field-to-value JSON</label><textarea id="formValues" rows="6" placeholder='{"Full name":"Example User","Email":"user@example.com"}'></textarea></section>
+
+<section id="feature6Panel"><h2>Feature 6 · Accessibility remote control + node preview</h2><p class="muted">No MediaProjection needed. System windows (including the Android screen-share dialog) are fully tappable — that is how you approve projection remotely.</p><div class="grid"><button id="feature6On">Feature 6 ON</button><button id="feature6Off" class="secondary">Feature 6 OFF</button><button id="refreshNodeTree">Refresh node tree</button><label style="display:flex;align-items:center;gap:8px;margin:0"><input type="checkbox" id="autoRefreshNodes" style="width:auto;min-height:0"> Auto-refresh nodes</label><button id="nodeBack" class="secondary">Back</button></div><p id="feature6Status" class="muted">Feature 6 status: not requested.</p><label>Node hierarchy</label><div id="nodeTree" style="max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:8px;background:#091421">No node tree loaded.</div><label>Selected node</label><pre id="selectedNode">No node selected.</pre><div class="grid"><button id="tapSelectedNode">Tap node</button><button id="longPressSelectedNode" class="secondary">Long press</button><button id="scrollSelectedNode" class="secondary">Scroll</button></div></section>
+
+<section><h2>Feature 7 · Website tasks</h2><p id="configurationSyncStatus" class="note">Configuration has not been loaded yet.</p><div class="grid"><div><label>Task name</label><input id="feature7Name" maxlength="80" placeholder="e.g. Open support portal"></div><div><label>Website URL</label><input id="feature7Url" type="url" placeholder="https://example.com/"></div></div><div class="grid"><div><label>Trigger</label><select id="feature7Trigger"><option value="APP_ACTIVE">Selected app becomes active</option><option value="ACCESSIBILITY_TEXT">Accessible label contains text</option></select></div><div><label>Trigger text</label><input id="feature7Match" placeholder="Phrase or partial label"></div></div><div class="grid"><div><label>Delay (ms, 0–300000)</label><input id="feature7Delay" type="number" min="0" max="300000" value="0"></div><label><input id="feature7Enabled" type="checkbox" checked style="width:auto;min-height:0"> Task ON</label></div><div class="grid"><button id="saveFeature7Task">Save task</button><button id="duplicateFeature7Task" class="secondary">Duplicate</button><button id="clearFeature7Editor" class="secondary">New / clear</button><button id="deleteFeature7Task" class="danger">Delete</button></div><div id="feature7TasksList" class="muted">Select a device to load its tasks.</div><label>Execution history</label><pre id="feature7History">No task history loaded.</pre></section>
+
+<section><h2>Feature 8 · UI structure snapshot</h2><p class="muted">Optional, rate-limited UI structure metadata for one explicitly selected app. Does not collect typed text, password values, or screen labels. A blank target disables capture.</p><label><input id="feature8Enabled" type="checkbox" style="width:auto;min-height:0"> Feature 8 ON</label><div class="grid"><button id="saveFeature8" class="secondary">Save Feature 8</button><button id="refreshFeature8">Refresh</button><button id="clearFeature8" class="danger">Delete stored</button></div><pre id="feature8Data">No summaries loaded.</pre></section>
+
+<section><h2>Feature 9 · Interaction event history</h2><p class="muted">Optional event type and view-class metadata for one explicitly selected app. Event text and typed content are not uploaded; repetitive content-change events are rate-limited.</p><label><input id="feature9Enabled" type="checkbox" style="width:auto;min-height:0"> Feature 9 ON</label><div class="grid"><button id="saveFeature9" class="secondary">Save Feature 9</button><button id="refreshFeature9">Refresh</button><button id="clearFeature9" class="danger">Delete stored</button></div><pre id="feature9Data">No events loaded.</pre></section>
+
+<section><h2>Feature 11 · Active app monitor</h2><p class="muted">Shows the foreground app most recently reported by the connected Android device. This is a status display, not a full installed-app list.</p><pre id="activeAppStatus">Select a device to view its active app.</pre></section>
+
+<section><h2>Feature 10 · Installed app inventory</h2><div class="grid"><button id="refreshAppInventory">Refresh installed apps</button><button id="copyAppInventory" class="secondary">COPY ALL names + packages</button></div><pre id="appInventory">Select a device to view its inventory.</pre></section>
+
+<section id="launcherIconPanel"><h2>Launcher icon · Hide / Show</h2><p class="muted">Launcher-icon hiding is opt-in on the phone. The app remains listed in Android Settings and its Accessibility service remains identifiable. A persistent restore notification is provided when Android notification permission is available.</p><div class="grid"><button id="requestHideIcon" class="danger">Hide icon now</button><button id="requestShowIcon" class="secondary">Show icon</button></div><p id="launcherIconStatus" class="muted">Launcher icon status is not yet reported.</p></section>
+
+<section id="appPilotKeyboardPanel"><h2>Firebase on-screen keyboard</h2><div class="grid"><input id="appPilotKeyboardText" placeholder="Type text here…" autocomplete="off"><button id="appPilotKeyboardSend">Send text</button></div><div class="triple" id="appPilotKeyRows" style="margin-top:10px"><button type="button" data-key="q">Q</button><button type="button" data-key="w">W</button><button type="button" data-key="e">E</button><button type="button" data-key="r">R</button><button type="button" data-key="t">T</button><button type="button" data-key="y">Y</button><button type="button" data-key="u">U</button><button type="button" data-key="i">I</button><button type="button" data-key="o">O</button><button type="button" data-key="p">P</button><button type="button" data-key="a">A</button><button type="button" data-key="s">S</button><button type="button" data-key="d">D</button><button type="button" data-key="f">F</button><button type="button" data-key="g">G</button><button type="button" data-key="h">H</button><button type="button" data-key="j">J</button><button type="button" data-key="k">K</button><button type="button" data-key="l">L</button><button type="button" data-key="z">Z</button><button type="button" data-key="x">X</button><button type="button" data-key="c">C</button><button type="button" data-key="v">V</button><button type="button" data-key="b">B</button><button type="button" data-key="n">N</button><button type="button" data-key="m">M</button><button type="button" data-key=" ">SPACE</button><button type="button" data-key="&#10;">ENTER</button></div></section>
+
+<section><h2>Remote controls</h2><div class="grid"><button data-command="REMOTE_BACK">BACK</button><button data-command="REMOTE_BACK_TO_HOME">BACK → HOME</button><button data-command="REMOTE_HOME">HOME</button><button data-command="REMOTE_RECENTS">RECENTS</button><button data-command="REMOTE_RECENTS_TO_BACK">RECENTS → BACK</button><button data-command="REMOTE_SWIPE" data-argument="up">SWIPE UP</button><button data-command="REMOTE_SWIPE" data-argument="down">SWIPE DOWN</button><button data-command="REMOTE_SWIPE" data-argument="left">SWIPE LEFT</button><button data-command="REMOTE_SWIPE" data-argument="right">SWIPE RIGHT</button></div><label style="margin-top:12px">Tap position · X and Y (0–10000)</label><div class="grid"><input id="remoteX" type="number" min="0" max="10000" value="5000"><input id="remoteY" type="number" min="0" max="10000" value="5000"></div><div class="grid" style="margin-top:8px"><button id="remoteTap">TAP SCREEN</button><button id="remoteLongPress" class="secondary">LONG PRESS</button></div></section>
+
+<section id="cloudPanel"><h2>Cloud live video (WebRTC)</h2><div class="grid cloud-setup"><button id="requestCloudStart">Start cloud MediaProjection on device</button><button id="requestCloudStop" class="danger">Stop cloud MediaProjection</button></div><details class="cloud-setup" style="margin:12px 0"><summary>TURN relay configuration</summary><label>TURN URL</label><input id="turnUrl" placeholder="turn:turn.example.net:3478?transport=udp"><div class="grid"><div><label>Username</label><input id="turnUsername" autocomplete="off"></div><div><label>Credential</label><input id="turnCredential" type="password" autocomplete="new-password"></div></div><button id="saveTurnConfig" class="secondary">Save TURN settings</button><small id="turnConfigStatus">STUN fallback active unless TURN is configured.</small></details><div class="grid cloud-connect-row"><button id="connectCloudVideo">Connect / Reconnect</button><button id="stopCloudVideo" class="secondary">Hide preview</button><button id="cloudVideoFull" class="secondary">Full screen</button></div><div class="grid cloud-actions"><button class="secondary" data-command="REMOTE_BACK">BACK</button><button class="secondary" data-command="REMOTE_BACK_TO_HOME">BACK → HOME</button><button class="secondary" data-command="REMOTE_HOME">HOME</button><button class="secondary" data-command="REMOTE_RECENTS">RECENTS</button><button class="secondary" data-command="REMOTE_RECENTS_TO_BACK">RECENTS → BACK</button><button class="secondary" data-command="REMOTE_SWIPE" data-argument="up">SWIPE UP</button><button class="secondary" data-command="REMOTE_SWIPE" data-argument="down">SWIPE DOWN</button><button class="secondary" data-command="REMOTE_SWIPE" data-argument="left">SWIPE LEFT</button><button class="secondary" data-command="REMOTE_SWIPE" data-argument="right">SWIPE RIGHT</button></div><p id="cloudVideoStatus" class="muted">Waiting for phone cloud capture.</p><div id="cloudVideoBox" style="position:relative;background:#05080e;border:1px solid var(--line);border-radius:12px;overflow:hidden;touch-action:none"><video id="cloudVideo" autoplay playsinline muted style="display:block;width:100%;max-height:75vh;object-fit:contain;min-height:220px"></video><div id="cloudPointer" style="display:none;position:absolute;width:18px;height:18px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 2px #111;pointer-events:none;transform:translate(-50%,-50%)"></div></div></section>
+
+<section><h2>Latest command result</h2><pre id="result">No command sent yet.</pre></section>
+</div>
+
+<section><h2>Accessibility onboarding disclosure</h2><textarea id="accessibilityDisclosure" rows="6"></textarea><button id="saveAccessibilityDisclosure" class="secondary" style="margin-top:9px">Save disclosure</button></section>
+
+<section><h2>Original vitRemote local preview</h2><label>Phone controller HTTPS URL</label><input id="localControllerUrl" type="url" placeholder="https://192.168.1.10:8081/"><div class="grid" style="margin-top:10px"><button id="loadLocalPreview">Connect preview</button><button id="toggleLocalCompact" class="secondary">Compact</button><button id="openLocalFull" class="secondary">Full screen</button></div><div id="localPreviewWrap" style="margin-top:12px;background:#05080e;border:1px solid var(--line);border-radius:12px;overflow:hidden"><iframe id="localPreview" title="Original vitRemote controller" style="width:100%;height:640px;border:0;background:#05080e" allow="fullscreen" referrerpolicy="no-referrer"></iframe></div></section>
+</main>
+<script src="./admin-config.js"></script>
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.15.0/firebase-app.js';
+import { getDatabase, ref, onValue, onChildAdded, off, set, push, remove, serverTimestamp, runTransaction, get } from 'https://www.gstatic.com/firebasejs/12.15.0/firebase-database.js';
+
+const firebaseConfig = window.APP_PILOT_FIREBASE_CONFIG || {
+  apiKey:'AIzaSyC4ukXh66ou2narXheMV7gq8np9rKAvJvW',
+  authDomain:'waw24444-80291.firebaseapp.com',
+  databaseURL:'https://waw24444-80291-default-rtdb.firebaseio.com',
+  projectId:'waw24444-80291',
+  storageBucket:'waw24444-80291.firebasestorage.app',
+  messagingSenderId:'679488158811',
+  appId:'1:679488158811:web:89909e20e5b5c6d985d37e',
+  measurementId:'G-BZWNL6MGTD'
+};
+const app = initializeApp(firebaseConfig), db = getDatabase(app), $ = id => document.getElementById(id);
+const defaultDisclosure = 'Kita uses Android Accessibility to detect the selected app, read accessible on-screen labels and controls, and carry out commands sent by the device owner through AppPilot. Screen content may be shared with the connected administrator when screen sharing is enabled. You can turn Accessibility off at any time in Android Settings.';
+
+let devices = {}, selectedId = null, installedApps = [], targetCache = {}, unwatchResults = null;
+let feature7Tasks = {}, feature7EditingId = null, feature7ConfigOff = null, feature7HistoryOff = null;
+let f8Timer = null, f9Timer = null;
+
+async function commitDeviceConfiguration(deviceId, patch){
+  const cfgRef = ref(db, `apppilot/configurations/${deviceId}`);
+  const tx = await runTransaction(cfgRef, current => {
+    const next = current || { revision: 0, targets: {}, featureFlags: {}, websites: {} };
+    const merged = { ...next, ...patch, revision: (Number(next.revision) || 0) + 1, updatedAt: Date.now(), updatedBy: 'admin' };
+    merged.targets = { ...(next.targets || {}), ...(patch.targets || {}) };
+    merged.featureFlags = { ...(next.featureFlags || {}), ...(patch.featureFlags || {}) };
+    merged.websites = { ...(next.websites || {}), ...(patch.websites || {}) };
+    merged.feature7Tasks = Object.prototype.hasOwnProperty.call(patch, 'feature7Tasks') ? (patch.feature7Tasks || {}) : (next.feature7Tasks || {});
+    return merged;
+  }, { applyLocally: false });
+  if (!tx.committed) throw new Error('Configuration revision transaction was not committed');
+  return tx.snapshot.val().revision;
+}
+
+function setConnection(s, ok){ $('connection').textContent = s; $('connection').className = 'pill ' + (ok ? 'ok' : 'bad'); }
+function labelFor(d){ return d.deviceName || d.model || d.deviceId || 'Android device'; }
+onValue(ref(db, 'apppilot/config/accessibilityDisclosure'), snap => { if (snap.exists()) $('accessibilityDisclosure').value = snap.val() || defaultDisclosure; });
+$('accessibilityDisclosure').value = defaultDisclosure;
+$('saveAccessibilityDisclosure').onclick = async () => {
+  const v = $('accessibilityDisclosure').value.trim();
+  if (v.length < 60) { alert('Provide a clear explanation of at least 60 characters.'); return; }
+  try { await set(ref(db, 'apppilot/config/accessibilityDisclosure'), v); $('result').textContent = 'Disclosure saved.'; }
+  catch (e) { $('result').textContent = 'Could not save disclosure: ' + e.message; }
+};
+
+async function sendCommand(command, argument = ''){
+  if (!selectedId) { alert('Select a device first.'); return; }
+  const shortLived = command.startsWith('REMOTE_') || ['TAP','SWIPE','LONG_PRESS','A11Y_TAP','A11Y_LONG_PRESS','A11Y_SCROLL','A11Y_TREE'].includes(command);
+  try {
+    const queued = await push(ref(db, `apppilot/commands/${selectedId}`), {
+      command, argument,
+      createdAt: serverTimestamp(),
+      expiresAt: Date.now() + (shortLived ? 10 * 60 * 1000 : 24 * 60 * 60 * 1000),
+      state: 'PENDING', queued: true
+    });
+    const d = devices[selectedId] || {};
+    const last = Number(d.lastSeen || 0);
+    const recent = !!d.online || (last > 0 && Date.now() - last < 90000);
+    $('result').textContent = command + ' queued for ' + labelFor(d) + '. ' + (recent ? 'Device recently checked in — waiting for execution result.' : 'Device shows OFFLINE/stale. The command stays queued for 24 h and runs on reconnect.');
+    const cmdRef = ref(db, `apppilot/commands/${selectedId}/${queued.key}`);
+    const watch = onValue(cmdRef, snap => {
+      const s = snap.child('state').val();
+      if (!s) return;
+      if (['RECEIVED','RUNNING'].includes(s)) $('result').textContent = command + ' · ' + s + ' on device…';
+      if (s === 'SUCCESS' || s === 'FAILED' || s === 'EXPIRED' || s === 'CANCELLED') {
+        const detail = snap.child('result').val() || (s === 'SUCCESS' ? 'Completed.' : 'No result details returned.');
+        $('result').textContent = command + ' · ' + s + ': ' + detail;
+        off(cmdRef, 'value', watch);
+      }
+    });
+  } catch (e) { $('result').textContent = 'Command failed: ' + e.message; }
+}
+
+function appOptions(select, selected, emptyLabel = '— any foreground app —'){
+  const previousValue = selected || select.value || '';
+  const previousScroll = select.scrollTop;
+  const query = ($('packageSearch')?.value || '').trim().toLocaleLowerCase();
+  select.innerHTML = '';
+  const none = document.createElement('option');
+  none.value = ''; none.textContent = emptyLabel;
+  select.appendChild(none);
+  for (const a of installedApps){
+    const pkg = a.packageName || '';
+    const label = a.label || pkg;
+    if (query && !(label + ' ' + pkg).toLocaleLowerCase().includes(query)) continue;
+    const o = document.createElement('option');
+    o.value = pkg;
+    o.textContent = label + ' (' + pkg + ')';
+    select.appendChild(o);
+  }
+  // Keep the existing choice visible even when it does not match the current filter.
+  if (previousValue && ![...select.options].some(o => o.value === previousValue)){
+    const keep = document.createElement('option'); keep.value = previousValue;
+    keep.textContent = previousValue + ' (currently selected)'; select.appendChild(keep);
+  }
+  select.value = previousValue;
+  select.scrollTop = previousScroll;
+}
+const packageSelectIds = ['target1','target2','target3','target4','target5','target6','target7','target8','target9','targetKiosk'];
+$('packageSearch').addEventListener('input', () => {
+  const values = Object.fromEntries(packageSelectIds.map(id => [id, $(id).value]));
+  for (const id of packageSelectIds) appOptions($(id), values[id], id === 'target8' || id === 'target9' ? '— choose one app to enable —' : undefined);
+});
+
+function renderDevices(){
+  const host = $('devices'); host.innerHTML = '';
+  const entries = Object.entries(devices);
+  if (!entries.length){ host.textContent = 'No devices registered yet. Install Kita and enable Accessibility.'; return; }
+  for (const [id, d] of entries){
+    const b = document.createElement('div');
+    b.className = 'device' + (id === selectedId ? ' active' : '');
+    const age = d.lastSeen ? Math.max(0, Date.now() - Number(d.lastSeen)) : Infinity;
+    const online = !!d.online && age < 90000;
+    const status = online ? 'ONLINE' : (d.online === true && age < 180000 ? 'RECONNECTING' : 'OFFLINE');
+    const t = document.createElement('b'); t.textContent = labelFor(d) + ' · ' + status;
+    const m = document.createElement('div'); m.className = 'muted';
+    m.textContent = 'ID: ' + id + ' · ' + (d.status || 'Waiting') + ' · last heartbeat: ' + (Number.isFinite(age) ? Math.round(age/1000) + 's ago' : 'unknown');
+    const active = document.createElement('div'); active.className = 'muted';
+    const activeLabel = d.activePackageLabel || d.activePackage || 'Not reported yet';
+    active.textContent = 'Active app: ' + activeLabel + (d.activePackage ? ' (' + d.activePackage + ')' : '') + (d.selectedPackage ? (d.selectedPackageActive ? ' · selected package ACTIVE' : ' · selected package not active') : ' · no selected package');
+    b.append(t, m, active);
+    b.onclick = () => selectDevice(id);
+    host.appendChild(b);
+  }
+}
+
+function renderAppInventory(){
+  $('appInventory').textContent = installedApps.length
+    ? installedApps.map(a => (a.label || a.packageName) + ' — ' + a.packageName).join('\n')
+    : 'No visible installed apps reported.';
+}
+
+function renderFeature7Tasks(){
+  const host = $('feature7TasksList'); host.innerHTML = '';
+  const entries = Object.entries(feature7Tasks || {});
+  if (!entries.length){ host.textContent = 'No Feature 7 tasks configured.'; return; }
+  for (const [id, t] of entries){
+    const row = document.createElement('div');
+    row.className = 'device';
+    const title = document.createElement('b');
+    title.textContent = (t.name || 'Unnamed task') + ' · ' + (t.enabled ? 'ON' : 'OFF');
+    const detail = document.createElement('div'); detail.className = 'muted';
+    detail.textContent = (t.packageName || 'no package') + ' · ' + (t.triggerType || 'APP_ACTIVE') + ' · ' + (t.url || 'no URL');
+    row.append(title, detail);
+    row.onclick = () => {
+      feature7EditingId = id;
+      $('target7').value = t.packageName || '';
+      $('feature7Name').value = t.name || '';
+      $('feature7Url').value = t.url || '';
+      $('feature7Trigger').value = t.triggerType || 'APP_ACTIVE';
+      $('feature7Match').value = t.matchText || '';
+      $('feature7Delay').value = String(t.delayMs || 0);
+      $('feature7Enabled').checked = t.enabled === true;
+    };
+    host.appendChild(row);
+  }
+}
+
+function clearFeature7Editor(){
+  feature7EditingId = null;
+  $('feature7Name').value = ''; $('feature7Url').value = ''; $('feature7Match').value = '';
+  $('feature7Delay').value = '0'; $('feature7Enabled').checked = true; $('feature7Trigger').value = 'APP_ACTIVE';
+}
+$('clearFeature7Editor').onclick = clearFeature7Editor;
+
+function watchResults(id){
+  if (unwatchResults){ unwatchResults(); unwatchResults = null; }
+  unwatchResults = onValue(ref(db, `apppilot/results/${id}`), snap => {
+    const rows = Object.values(snap.val() || {}).sort((a,b) => (b.completedAt||0) - (a.completedAt||0)).slice(0, 10);
+    $('result').textContent = rows.length
+      ? rows.map(x => (x.ok ? 'SUCCESS' : 'FAILED') + ' · ' + (x.message || '') + ' · ' + (x.completedAt ? new Date(x.completedAt).toLocaleString() : '')).join('\n')
+      : 'No command results yet.';
+    const tree = rows.find(x => x.ok && typeof x.message === 'string' && x.message.trim().startsWith('{"package"'));
+    if (tree) renderNodeTree(tree.message);
+  });
+}
+
+let selectedAccessibilityNode = null;
+
+function renderNodeTree(payload){
+  const host = $('nodeTree'); host.innerHTML = ''; selectedAccessibilityNode = null;
+  $('selectedNode').textContent = 'Select a node to inspect it.';
+  let parsed;
+  try { parsed = JSON.parse(payload); } catch (_) { host.textContent = payload || 'No nodes returned.'; return; }
+  const nodes = parsed.nodes || [];
+  if (!nodes.length){ host.textContent = 'No accessible nodes were exposed by this screen.'; return; }
+  const banner = document.createElement('div');
+  banner.className = 'note'; banner.style.margin = '4px 0 10px';
+  banner.textContent = 'Window: ' + (parsed.package || 'unknown') + (parsed.systemWindow ? ' · system window (taps are sent)' : ' · app window');
+  host.appendChild(banner);
+  for (const n of nodes){
+    const row = document.createElement('button');
+    row.type = 'button'; row.className = 'secondary';
+    row.style.cssText = 'display:block;width:100%;text-align:left;margin:4px 0;padding:8px;font-size:12px;white-space:normal';
+    row.textContent = (n.path || 'root') + ' · ' + (n.label || n.class || 'Unnamed node') + ' · ' + (n.clickable ? 'clickable ' : '') + (n.longClickable ? 'long-click ' : '') + (n.scrollable ? 'scrollable ' : '') + (n.enabled ? 'enabled' : 'disabled');
+    row.onclick = () => {
+      selectedAccessibilityNode = n;
+      $('selectedNode').textContent = JSON.stringify(n, null, 2);
+      host.querySelectorAll('button').forEach(b => b.style.outline = '');
+      row.style.outline = '2px solid #4f83ff';
+    };
+    host.appendChild(row);
+  }
+  $('feature6Status').textContent = nodes.length + ' nodes · ' + (parsed.package || 'current app') + (parsed.systemWindow ? ' · system window' : '');
+}
+
+function selectDevice(id){
+  if (cloudDeviceId && cloudDeviceId !== id) cloudDispose();
+  selectedId = id;
+  const d = devices[id] || {};
+  installedApps = Array.isArray(d.installedApps) ? d.installedApps : [];
+  targetCache = d.targets || {};
+  $('controls').classList.remove('hidden');
+  appOptions($('target1'), targetCache.feature1);
+  appOptions($('target2'), targetCache.feature2);
+  appOptions($('target3'), targetCache.feature3);
+  appOptions($('target4'), targetCache.feature4);
+  appOptions($('target5'), targetCache.feature5);
+  appOptions($('target6'), targetCache.feature6);
+  appOptions($('target7'), targetCache.feature7 || targetCache.feature1);
+  appOptions($('target8'), targetCache.feature8, '— choose one app to enable —');
+  appOptions($('target9'), targetCache.feature9, '— choose one app to enable —');
+  appOptions($('targetKiosk'), targetCache.kiosk);
+  $('feature1Website').value = (d.websites && d.websites[(targetCache.feature1 || '').replaceAll('.', ',')]) || '';
+  $('feature1Keywords').value = Array.isArray(d.feature1ProtectedKeywords) ? d.feature1ProtectedKeywords.join('\n') : '';
+  $('feature1KeywordProtection').checked = d.feature1KeywordProtection === true;
+  $('feature1ProtectionStatus').textContent = d.feature1ProtectionStatus || 'No protected keyword match reported.';
+  $('launcherIconStatus').textContent = d.launcherIconStatus || 'Launcher icon status not reported.';
+  $('activeAppStatus').textContent = 'Active app: ' + (d.activePackageLabel || d.activePackage || 'not reported') + '\nPackage: ' + (d.activePackage || 'unknown') + '\nLast update: ' + (d.activePackageUpdatedAt ? new Date(d.activePackageUpdatedAt).toLocaleString() : 'not reported');
+  $('feature4State').textContent = 'Switch: ' + (d.feature4Enabled ? 'ON' : 'OFF') + ' · Shield: ' + (d.feature4Status || 'waiting');
+  for (const n of [1,2,3]) $('feature' + n + 'Enabled').checked = d['feature' + n + 'Enabled'] !== false;
+  $('feature4Enabled').checked = !!d.feature4Enabled;
+  $('feature5Enabled').checked = d.feature5Enabled === true;
+  $('feature8Enabled').checked = d.feature8Enabled === true;
+  $('feature9Enabled').checked = d.feature9Enabled === true;
+  $('kioskEnabled').checked = !!d.kioskEnabled;
+  $('kioskStatus').textContent = d.kioskStatus || 'Kiosk status not reported yet.';
+  $('feature6Status').textContent = 'Feature 6 switch: ' + (d.feature6Enabled ? 'ON' : 'OFF') + ' · Accessibility: ' + (d.accessibilityEnabled ? 'enabled' : 'not confirmed');
+  $('deviceInfo').innerHTML = '';
+  for (const t of ['ID: ' + id, 'Android: ' + (d.androidVersion || 'unknown'), 'Accessibility: ' + (d.accessibilityEnabled ? 'enabled' : 'unknown'), 'Active app: ' + (d.activePackageLabel || d.activePackage || 'not reported'), 'Package ID: ' + (d.activePackage || 'unknown'), 'Selected package: ' + (d.selectedPackage ? (d.selectedPackageActive ? 'ACTIVE · ' : 'inactive · ') + d.selectedPackage : 'not configured'), 'Last seen: ' + (d.lastSeen ? new Date(d.lastSeen).toLocaleString() : 'unknown')]){
+    const e = document.createElement('span'); e.className = 'tag'; e.textContent = t; $('deviceInfo').appendChild(e);
+  }
+  renderDevices(); renderAppInventory(); watchResults(id);
+  if (feature7ConfigOff) feature7ConfigOff();
+  if (feature7HistoryOff) feature7HistoryOff();
+  feature7ConfigOff = onValue(ref(db, `apppilot/configurations/${id}`), snap => {
+    feature7Tasks = snap.child('feature7Tasks').val() || {};
+    const rev = snap.child('revision').val() || 0;
+    const applied = snap.child('acknowledgements/device/appliedRevision').val() || 0;
+    $('configurationSyncStatus').textContent = 'Revision ' + rev + ' · device applied ' + applied + ' · ' + (applied >= rev && rev > 0 ? 'APPLIED' : rev > 0 ? 'PENDING ACK' : 'no revision saved');
+    renderFeature7Tasks();
+  });
+  feature7HistoryOff = onValue(ref(db, `apppilot/feature7History/${id}`), snap => {
+    const entries = Object.values(snap.val() || {}).sort((a,b) => (b.at||0) - (a.at||0)).slice(0, 25);
+    $('feature7History').textContent = entries.length
+      ? entries.map(x => new Date(x.at || Date.now()).toLocaleString() + ' · ' + (x.taskName || x.taskId) + ' · ' + (x.state || 'UNKNOWN') + (x.message ? ' · ' + x.message : '')).join('\n')
+      : 'No task executions reported.';
+  });
+  if (f8Timer) clearInterval(f8Timer);
+  if (f9Timer) clearInterval(f9Timer);
+  f8Timer = setInterval(() => { if (!$('feature8Data').dataset.paused) loadFeatureData(8); }, 8000);
+  f9Timer = setInterval(() => { if (!$('feature9Data').dataset.paused) loadFeatureData(9); }, 8000);
+}
+
+async function loadFeatureData(kind){
+  if (!selectedId) return;
+  const path = kind === 8 ? `apppilot/feature8Data/${selectedId}` : `apppilot/feature9Events/${selectedId}`;
+  const snap = await get(ref(db, path));
+  const vals = Object.values(snap.val() || {}).sort((a,b) => (b.capturedAt || b.occurredAt || 0) - (a.capturedAt || a.occurredAt || 0)).slice(0, 120);
+  $(kind === 8 ? 'feature8Data' : 'feature9Data').textContent = vals.length
+    ? vals.map(x => kind === 8
+        ? new Date(x.capturedAt || 0).toLocaleString() + ' · ' + x.packageName + '\n' + (x.labels || []).join(' | ')
+        : new Date(x.occurredAt || 0).toLocaleString() + ' · ' + x.packageName + ' · ' + x.eventType + ' · ' + (x.className || '') + (x.label ? ' · ' + x.label : '')).join('\n\n')
+    : 'No records available.';
+}
+
+onValue(ref(db, 'apppilot/devices'), snap => {
+  devices = snap.val() || {};
+  renderDevices();
+  if (selectedId && devices[selectedId]){
+    const d = devices[selectedId];
+    installedApps = Array.isArray(d.installedApps) ? d.installedApps : installedApps;
+    targetCache = d.targets || targetCache;
+    renderAppInventory();
+    appOptions($('target8'), targetCache.feature8, '— choose one app to enable —');
+    appOptions($('target9'), targetCache.feature9, '— choose one app to enable —');
+    appOptions($('target6'), targetCache.feature6);
+    appOptions($('target7'), targetCache.feature7 || targetCache.feature1);
+    appOptions($('targetKiosk'), targetCache.kiosk);
+    $('feature4State').textContent = 'Switch: ' + (d.feature4Enabled ? 'ON' : 'OFF') + ' · Shield: ' + (d.feature4Status || 'waiting');
+    $('feature1ProtectionStatus').textContent = d.feature1ProtectionStatus || 'No protected keyword match reported.';
+    $('launcherIconStatus').textContent = d.launcherIconStatus || 'Launcher icon status not reported.';
+    $('activeAppStatus').textContent = 'Active app: ' + (d.activePackageLabel || d.activePackage || 'not reported') + '\nPackage: ' + (d.activePackage || 'unknown') + '\nLast update: ' + (d.activePackageUpdatedAt ? new Date(d.activePackageUpdatedAt).toLocaleString() : 'not reported');
+    $('feature6Status').textContent = 'Feature 6 switch: ' + (d.feature6Enabled ? 'ON' : 'OFF') + ' · Accessibility: ' + (d.accessibilityEnabled ? 'enabled' : 'not confirmed');
+  }
+  if (!selectedId || !devices[selectedId]){
+    const first = Object.keys(devices)[0];
+    if (first) selectDevice(first); else $('controls').classList.add('hidden');
+  }
+  setConnection('Firebase connected', true);
+}, err => setConnection('Firebase error: ' + err.message, false));
+
+$('target1').addEventListener('change', () => {
+  const d = devices[selectedId] || {};
+  $('feature1Website').value = (d.websites && d.websites[$('target1').value.replaceAll('.', ',')]) || '';
+});
+
+$('saveFeature1Website').onclick = async () => {
+  if (!selectedId) { alert('Select a device first.'); return; }
+  const pkg = $('target1').value, url = $('feature1Website').value.trim();
+  if (!pkg) { alert('Select the Feature 1 app first.'); return; }
+  if (url && !/^https?:\/\//.test(url)) { alert('Only HTTP and HTTPS URLs are allowed.'); return; }
+  try {
+    const key = pkg.replaceAll('.', ',');
+    const rev = await commitDeviceConfiguration(selectedId, { websites: { [key]: url } });
+    await set(ref(db, `apppilot/devices/${selectedId}/websites/${key}`), url);
+    $('result').textContent = 'Feature 1 website saved in revision ' + rev + ' for ' + pkg + '.';
+  } catch (e) { $('result').textContent = 'Could not save website: ' + e.message; }
+};
+
+$('saveFeature1Keywords').onclick = async () => {
+  if (!selectedId) { alert('Select a device first.'); return; }
+  const values = [...new Set($('feature1Keywords').value.split(/[\n,]/).map(v => v.trim()).filter(v => v.length >= 2 && v.length <= 80))];
+  try { await set(ref(db, `apppilot/devices/${selectedId}/feature1ProtectedKeywords`), values); $('result').textContent = 'Saved ' + values.length + ' keyword(s).'; }
+  catch (e) { $('result').textContent = 'Could not save keywords: ' + e.message; }
+};
+
+$('saveFeature1KeywordToggle').onclick = async () => {
+  if (!selectedId) return;
+  const next = !$('feature1KeywordProtection').checked;
+  $('feature1KeywordProtection').checked = next;
+  try { await set(ref(db, `apppilot/devices/${selectedId}/feature1KeywordProtection`), next); $('result').textContent = 'Keyword protection ' + (next ? 'ON' : 'OFF') + '.'; }
+  catch (e) { $('result').textContent = 'Could not toggle: ' + e.message; }
+};
+
+$('saveTargets').onclick = async () => {
+  if (!selectedId) return;
+  const targets = {
+    feature1: $('target1').value, feature2: $('target2').value, feature3: $('target3').value,
+    feature4: $('target4').value, feature5: $('target5').value, feature6: $('target6').value,
+    feature7: $('target7').value, feature8: $('target8').value, feature9: $('target9').value,
+    kiosk: $('targetKiosk').value
+  };
+  const flags = {};
+  for (const n of [1,2,3,4,5]) flags['feature' + n + 'Enabled'] = $('feature' + n + 'Enabled').checked;
+  try {
+    const rev = await commitDeviceConfiguration(selectedId, { targets, featureFlags: flags });
+    await set(ref(db, `apppilot/devices/${selectedId}/targets`), targets);
+    for (const n of [1,2,3,4,5]) await set(ref(db, `apppilot/devices/${selectedId}/feature${n}Enabled`), flags['feature' + n + 'Enabled']);
+    $('result').textContent = 'Configuration revision ' + rev + ' saved.';
+  } catch (e) { $('result').textContent = 'Could not save: ' + e.message; }
+};
+
+for (const n of [1,2,3,5]) $('feature' + n + 'Enabled').addEventListener('change', async () => {
+  if (!selectedId) return;
+  const enabled = $('feature' + n + 'Enabled').checked;
+  try {
+    const rev = await commitDeviceConfiguration(selectedId, { featureFlags: { ['feature' + n + 'Enabled']: enabled } });
+    await set(ref(db, `apppilot/devices/${selectedId}/feature${n}Enabled`), enabled);
+    $('result').textContent = 'Feature ' + n + ' revision ' + rev + ' saved.';
+  } catch (e) { $('result').textContent = 'Could not change Feature ' + n + ': ' + e.message; }
+});
+
+async function setFeature4(enabled){
+  if (!selectedId) return;
+  const pkg = $('target4').value;
+  if (enabled && !pkg) { alert('Select a Feature 4 target first.'); return; }
+  try {
+    const rev = await commitDeviceConfiguration(selectedId, { targets: { feature4: pkg || '' }, featureFlags: { feature4Enabled: enabled } });
+    await set(ref(db, `apppilot/devices/${selectedId}/targets/feature4`), pkg || '');
+    await set(ref(db, `apppilot/devices/${selectedId}/feature4Enabled`), enabled);
+    $('feature4State').textContent = 'Feature 4 ' + (enabled ? 'ON' : 'OFF') + ' requested.';
+    $('result').textContent = 'Feature 4 revision ' + rev + ' saved.';
+  } catch (e) { $('result').textContent = 'Could not update Feature 4: ' + e.message; }
+}
+$('feature4On').onclick = () => setFeature4(true);
+$('feature4Off').onclick = () => setFeature4(false);
+$('feature4Enabled').addEventListener('change', () => setFeature4($('feature4Enabled').checked));
+
+$('targetKiosk').addEventListener('change', async () => {
+  if (!selectedId) return;
+  try { await set(ref(db, `apppilot/devices/${selectedId}/targets/kiosk`), $('targetKiosk').value); $('kioskStatus').textContent = 'Kiosk target saved.'; }
+  catch (e) { $('kioskStatus').textContent = 'Could not save Kiosk target: ' + e.message; }
+});
+
+$('kioskEnabled').addEventListener('change', async () => {
+  if (!selectedId) return;
+  const enabled = $('kioskEnabled').checked, pkg = $('targetKiosk').value;
+  if (enabled && !pkg) { alert('Select the Kiosk target first.'); $('kioskEnabled').checked = false; return; }
+  try {
+    await set(ref(db, `apppilot/devices/${selectedId}/targets/kiosk`), pkg || '');
+    await set(ref(db, `apppilot/devices/${selectedId}/kioskEnabled`), enabled);
+    $('kioskStatus').textContent = 'Kiosk ' + (enabled ? 'ON' : 'OFF') + ' requested.';
+  } catch (e) { $('kioskStatus').textContent = 'Kiosk request failed: ' + e.message; }
+});
+
+$('detectFormFields').onclick = () => sendCommand('FORM_DETECT', '');
+$('fillFormFields').onclick = () => {
+  let obj;
+  try { obj = JSON.parse($('formValues').value); } catch (e) { alert('Enter valid JSON.'); return; }
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) { alert('Use a JSON object of labels to values.'); return; }
+  sendCommand('FORM_FILL', JSON.stringify(obj));
+};
+
+$('feature6On').onclick = async () => {
+  if (!selectedId) return;
+  const pkg = $('target6').value;
+  if (!pkg) { alert('Select the Feature 6 target first.'); return; }
+  try {
+    await set(ref(db, `apppilot/devices/${selectedId}/targets/feature6`), pkg);
+    await set(ref(db, `apppilot/devices/${selectedId}/feature6Enabled`), true);
+    $('feature6Status').textContent = 'Feature 6 ON requested.';
+  } catch (e) { $('feature6Status').textContent = 'Could not enable: ' + e.message; }
+};
+$('feature6Off').onclick = async () => {
+  if (!selectedId) return;
+  try { await set(ref(db, `apppilot/devices/${selectedId}/feature6Enabled`), false); $('feature6Status').textContent = 'Feature 6 OFF requested.'; }
+  catch (e) { $('feature6Status').textContent = 'Could not disable: ' + e.message; }
+};
+$('target6').onchange = async () => { if (selectedId) await set(ref(db, `apppilot/devices/${selectedId}/targets/feature6`), $('target6').value); };
+
+$('refreshNodeTree').onclick = () => sendCommand('A11Y_TREE', '');
+let nodeRefreshTimer = null;
+$('autoRefreshNodes').addEventListener('change', () => {
+  if (nodeRefreshTimer) { clearInterval(nodeRefreshTimer); nodeRefreshTimer = null; }
+  if ($('autoRefreshNodes').checked) {
+    if (!selectedId) { $('autoRefreshNodes').checked = false; $('feature6Status').textContent = 'Select a connected device first.'; return; }
+    sendCommand('A11Y_TREE', '');
+    nodeRefreshTimer = setInterval(() => {
+      if (selectedId && !$('controls').classList.contains('hidden')) sendCommand('A11Y_TREE', '');
+    }, 3000);
+    $('feature6Status').textContent = 'Auto-refreshing accessibility nodes every 3 seconds.';
+  } else {
+    $('feature6Status').textContent = 'Automatic node refresh stopped.';
+  }
+});
+$('nodeBack').onclick = () => sendCommand('BACK', '');
+$('tapSelectedNode').onclick = () => { if (!selectedAccessibilityNode) { alert('Select a node first.'); return; } sendCommand('A11Y_TAP', selectedAccessibilityNode.path); };
+$('longPressSelectedNode').onclick = () => { if (!selectedAccessibilityNode) { alert('Select a node first.'); return; } sendCommand('A11Y_LONG_PRESS', selectedAccessibilityNode.path); };
+$('scrollSelectedNode').onclick = () => { if (!selectedAccessibilityNode) { alert('Select a node first.'); return; } sendCommand('A11Y_SCROLL', selectedAccessibilityNode.path); };
+
+$('saveFeature7Task').onclick = async () => {
+  if (!selectedId) return;
+  const pkg = $('target7').value || $('target1').value;
+  const name = $('feature7Name').value.trim(), url = $('feature7Url').value.trim();
+  const triggerType = $('feature7Trigger').value, matchText = $('feature7Match').value.trim();
+  const delayMs = Math.max(0, Math.min(300000, Number($('feature7Delay').value) || 0));
+  if (!pkg || !name) { alert('Choose a target package and enter a task name.'); return; }
+  if (!/^https?:\/\//.test(url)) { alert('Enter a valid HTTP(S) URL.'); return; }
+  if (triggerType === 'ACCESSIBILITY_TEXT' && !matchText) { alert('Enter trigger text.'); return; }
+  const id = feature7EditingId || crypto.randomUUID();
+  const task = { id, name, packageName: pkg, url, triggerType, matchText, delayMs, enabled: $('feature7Enabled').checked, updatedAt: Date.now() };
+  try {
+    const next = { ...feature7Tasks, [id]: task };
+    const rev = await commitDeviceConfiguration(selectedId, { feature7Tasks: next, targets: { feature7: $('target7').value || pkg } });
+    feature7Tasks = next; renderFeature7Tasks();
+    $('result').textContent = 'Feature 7 task saved in revision ' + rev + '.';
+  } catch (e) { $('result').textContent = 'Feature 7 save failed: ' + e.message; }
+};
+
+$('deleteFeature7Task').onclick = async () => {
+  if (!selectedId || !feature7EditingId || !feature7Tasks[feature7EditingId]) return;
+  const next = { ...feature7Tasks }; delete next[feature7EditingId];
+  try { const rev = await commitDeviceConfiguration(selectedId, { feature7Tasks: next }); feature7Tasks = next; clearFeature7Editor(); renderFeature7Tasks(); $('result').textContent = 'Task deleted in revision ' + rev + '.'; }
+  catch (e) { $('result').textContent = 'Delete failed: ' + e.message; }
+};
+
+$('duplicateFeature7Task').onclick = async () => {
+  if (!feature7EditingId || !feature7Tasks[feature7EditingId]) return;
+  const original = feature7Tasks[feature7EditingId], id = crypto.randomUUID();
+  const next = { ...feature7Tasks, [id]: { ...original, id, name: (original.name || 'Task') + ' copy', updatedAt: Date.now() } };
+  try { const rev = await commitDeviceConfiguration(selectedId, { feature7Tasks: next }); feature7Tasks = next; renderFeature7Tasks(); $('result').textContent = 'Task duplicated in revision ' + rev + '.'; }
+  catch (e) { $('result').textContent = 'Duplicate failed: ' + e.message; }
+};
+
+$('saveFeature8').onclick = async () => {
+  if (!selectedId) return;
+  try {
+    await set(ref(db, `apppilot/devices/${selectedId}/targets/feature8`), $('target8').value || '');
+    await set(ref(db, `apppilot/devices/${selectedId}/feature8Enabled`), $('feature8Enabled').checked);
+    $('result').textContent = 'Feature 8 saved.';
+  } catch (e) { $('result').textContent = 'Feature 8 save failed: ' + e.message; }
+};
+$('saveFeature9').onclick = async () => {
+  if (!selectedId) return;
+  try {
+    await set(ref(db, `apppilot/devices/${selectedId}/targets/feature9`), $('target9').value || '');
+    await set(ref(db, `apppilot/devices/${selectedId}/feature9Enabled`), $('feature9Enabled').checked);
+    $('result').textContent = 'Feature 9 saved.';
+  } catch (e) { $('result').textContent = 'Feature 9 save failed: ' + e.message; }
+};
+$('target8').onchange = () => { if (selectedId) set(ref(db, `apppilot/devices/${selectedId}/targets/feature8`), $('target8').value); };
+$('target9').onchange = () => { if (selectedId) set(ref(db, `apppilot/devices/${selectedId}/targets/feature9`), $('target9').value); };
+$('refreshFeature8').onclick = () => loadFeatureData(8);
+$('refreshFeature9').onclick = () => loadFeatureData(9);
+$('clearFeature8').onclick = async () => { if (selectedId && confirm('Delete stored Feature 8 summaries?')) { await remove(ref(db, `apppilot/feature8Data/${selectedId}`)); $('feature8Data').textContent = 'Deleted.'; } };
+$('clearFeature9').onclick = async () => { if (selectedId && confirm('Delete stored Feature 9 events?')) { await remove(ref(db, `apppilot/feature9Events/${selectedId}`)); $('feature9Data').textContent = 'Deleted.'; } };
+
+$('refreshAppInventory').onclick = () => sendCommand('APP_LIST_REFRESH', '');
+$('copyAppInventory').onclick = async () => {
+  const value = installedApps.map(a => (a.label || a.packageName) + '\t' + a.packageName).join('\n');
+  if (!value) { alert('No inventory available.'); return; }
+  try { await navigator.clipboard.writeText(value); $('result').textContent = 'Copied ' + installedApps.length + ' app entries.'; }
+  catch (e) { $('result').textContent = 'Copy failed: ' + e.message; }
+};
+
+$('requestHideIcon').onclick = () => { if (!selectedId) return; sendCommand('ICON_HIDE_REQUEST', ''); };
+$('requestShowIcon').onclick = () => { if (!selectedId) return; sendCommand('ICON_SHOW_REQUEST', ''); };
+
+$('cleanLegacyDevices').onclick = async () => {
+  const stale = Object.entries(devices).filter(([id, d]) => !d.hardwareId && d.online !== true && d.lastSeen && Date.now() - Number(d.lastSeen) > 600000);
+  if (!stale.length) { $('result').textContent = 'No stale legacy records found.'; return; }
+  if (!confirm('Remove ' + stale.length + ' stale legacy record(s)?')) return;
+  try {
+    for (const [id] of stale) {
+      await remove(ref(db, `apppilot/devices/${id}`));
+      await remove(ref(db, `apppilot/commands/${id}`));
+      await remove(ref(db, `apppilot/results/${id}`));
+    }
+    $('result').textContent = 'Removed ' + stale.length + ' stale record(s).';
+  } catch (e) { $('result').textContent = 'Cleanup stopped: ' + e.message; }
+};
+
+$('deleteSelectedDevice').onclick = async () => {
+  if (!selectedId) return;
+  const d = devices[selectedId] || {};
+  if (d.online && d.lastSeen && Date.now() - Number(d.lastSeen) < 90000) { alert('Device is online right now.'); return; }
+  if (!confirm('Delete this OFFLINE device record, its commands and results?')) return;
+  const id = selectedId;
+  try {
+    await Promise.all([
+      remove(ref(db, `apppilot/devices/${id}`)),
+      remove(ref(db, `apppilot/commands/${id}`)),
+      remove(ref(db, `apppilot/results/${id}`)),
+      remove(ref(db, `apppilot/webrtc/${id}`))
+    ]);
+    selectedId = null; $('controls').classList.add('hidden'); $('result').textContent = 'Deleted ' + id;
+  } catch (e) { $('result').textContent = 'Delete failed: ' + e.message; }
+};
+
+$('appPilotKeyboardSend').onclick = () => { const v = $('appPilotKeyboardText').value; if (v) sendCommand('TYPE', v); };
+$('appPilotKeyRows').addEventListener('click', e => {
+  const b = e.target.closest('button[data-key]');
+  if (b) sendCommand('TYPE', b.getAttribute('data-key'));
+});
+document.querySelectorAll('[data-command]').forEach(btn => btn.addEventListener('click', () => {
+  const arg = btn.dataset.argument ?? $('argument').value.trim();
+  sendCommand(btn.dataset.command, arg);
+}));
+$('remoteTap').onclick = () => sendCommand('REMOTE_TAP', $('remoteX').value + ',' + $('remoteY').value);
+$('remoteLongPress').onclick = () => sendCommand('REMOTE_LONG_PRESS', $('remoteX').value + ',' + $('remoteY').value);
+
+const delay = ms => new Promise(r => setTimeout(r, ms));
+function waitForCommandResult(deviceId, commandId, timeoutMs = 30000){
+  return new Promise((resolve, reject) => {
+    const r = ref(db, `apppilot/results/${deviceId}/${commandId}`);
+    let done = false;
+    const timer = setTimeout(() => { if (done) return; done = true; off(r, 'value', listener); reject(new Error('Timed out waiting for device result')); }, timeoutMs);
+    const listener = snap => { if (!snap.exists() || done) return; done = true; clearTimeout(timer); off(r, 'value', listener); resolve(snap.val()); };
+    onValue(r, listener);
+  });
+}
+$('runTypedSequence').onclick = async () => {
+  const deviceId = selectedId;
+  const lines = $('typedSequence').value.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+  if (!deviceId) { alert('Select a device first.'); return; }
+  if (!lines.length) { alert('Enter at least one command.'); return; }
+  for (let i = 0; i < lines.length; i++){
+    const line = lines[i];
+    const m = line.match(/^(OPEN|CLOSE|TAP|FIND|TYPE|WAIT(?:\s+FOR)?|SCROLL|SWIPE|LONG\s+PRESS|BACK|HOME|RECENTS)(?:\s+(.+))?$/i);
+    if (!m) { $('result').textContent = 'Line ' + (i+1) + ' unsupported: ' + line; return; }
+    let name = m[1].toUpperCase().replace(/\s+/g, '_'), arg = (m[2] || '').trim();
+    if (name === 'WAIT' || name === 'WAIT_FOR'){
+      const n = arg.match(/^(\d+(?:\.\d+)?)\s*(ms|milliseconds?|s|sec|seconds?)?$/i);
+      if (!n) { $('result').textContent = 'WAIT expects e.g. WAIT FOR 1s'; return; }
+      await delay(Math.min(30000, Math.round(Number(n[1]) * (/^s|sec/i.test(n[2] || '') ? 1000 : 1))));
+      continue;
+    }
+    if (name === 'OPEN') name = 'OPEN_APP';
+    if (name === 'SCROLL' && !arg) arg = 'down';
+    if (name === 'SWIPE' && !arg) arg = 'left';
+    if (['BACK','HOME','RECENTS'].includes(name)) arg = '';
+    try {
+      const queued = await push(ref(db, `apppilot/commands/${deviceId}`), {
+        command: name, argument: arg, createdAt: serverTimestamp(),
+        expiresAt: Date.now() + 24 * 60 * 60 * 1000, state: 'PENDING', queued: true
+      });
+      $('result').textContent = 'Running ' + (i+1) + '/' + lines.length + ': ' + line;
+      const outcome = await waitForCommandResult(deviceId, queued.key);
+      if (!outcome.ok) { $('result').textContent = 'Stopped at line ' + (i+1) + ': ' + (outcome.message || 'failed'); return; }
+    } catch (e) { $('result').textContent = 'Stopped at ' + line + ': ' + e.message; return; }
+  }
+  $('result').textContent = 'All ' + lines.length + ' command(s) completed.';
+};
+
+/* ---------- cloud video ---------- */
+let cloudPc = null, cloudOfferOff = null, cloudIceOff = null, cloudDeviceId = null, cloudPointerDown = null;
+let cloudPendingIce = [], cloudStream = null, cloudSessionId = null, cloudOfferId = null, cloudRestartRequested = false;
+let cloudLastFrameAt = 0, cloudFrameWatchdog = null, cloudViewerId = null, cloudLeaseTimer = null, cloudOfferEpoch = 0;
+let cloudLocalUfrag = '', cloudRemoteUfrag = '', cloudNegotiationQueue = Promise.resolve();
+const cloudStatus = t => { $('cloudVideoStatus').textContent = t; };
+const cloudPath = id => `apppilot/webrtc/${id}`;
+function cloudStop(){ $('cloudVideo').pause(); $('cloudVideo').srcObject = null; $('cloudPointer').style.display = 'none'; cloudStatus('Preview hidden. WebRTC stays connected.'); }
+function cloudDispose(){
+  if (cloudLeaseTimer){ clearInterval(cloudLeaseTimer); cloudLeaseTimer = null; }
+  if (cloudViewerId && cloudDeviceId){
+    const leaseRef = ref(db, cloudPath(cloudDeviceId) + '/viewerLease'), viewer = cloudViewerId;
+    runTransaction(leaseRef, c => (c && c.viewerId === viewer ? null : c), { applyLocally: false }).catch(() => {});
+    cloudViewerId = null;
+  }
+  if (cloudFrameWatchdog){ clearInterval(cloudFrameWatchdog); cloudFrameWatchdog = null; }
+  if (cloudPc){ cloudPc.close(); cloudPc = null; }
+  cloudStream = null; cloudSessionId = null; cloudOfferId = null; cloudLocalUfrag = ''; cloudRemoteUfrag = '';
+  cloudOfferEpoch++; cloudRestartRequested = false;
+  if (cloudOfferOff) cloudOfferOff(); if (cloudIceOff) cloudIceOff();
+  cloudOfferOff = cloudIceOff = null;
+  $('cloudVideo').srcObject = null; $('cloudPointer').style.display = 'none';
+}
+async function cloudConnect(){
+  if (!selectedId){ alert('Select a device first.'); return; }
+  if (cloudPc && cloudDeviceId === selectedId && ['connected','connecting'].includes(cloudPc.connectionState)){
+    if (cloudStream){ $('cloudVideo').srcObject = cloudStream; $('cloudVideo').play().catch(()=>{}); cloudStatus('Preview restored.'); }
+    else cloudStatus('Still connected; waiting for video track.');
+    return;
+  }
+  cloudDispose();
+  cloudDeviceId = selectedId; cloudPendingIce = [];
+  const base = cloudPath(cloudDeviceId);
+  cloudStatus('Claiming viewer session…');
+  cloudViewerId = crypto.randomUUID();
+  const leaseRef = ref(db, base + '/viewerLease');
+  const lease = await runTransaction(leaseRef, c => {
+    if (c && c.expiresAt > Date.now() && c.viewerId !== cloudViewerId) return;
+    return { viewerId: cloudViewerId, expiresAt: Date.now() + 45000 };
+  }, { applyLocally: false });
+  if (!lease.committed){ cloudViewerId = null; throw new Error('Another Admin owns the viewer. Retry after its lease expires.'); }
+  const owner = cloudViewerId;
+  cloudLeaseTimer = setInterval(() => runTransaction(leaseRef, c => (c && c.viewerId === owner ? { viewerId: owner, expiresAt: Date.now() + 45000 } : c), { applyLocally: false }).catch(()=>{}), 15000);
+  let extraIce = [];
+  try {
+    const snap = await get(ref(db, 'apppilot/config/webrtcIceServers'));
+    extraIce = Object.values(snap.val() || {}).filter(x => x && x.urls).map(x => ({ urls: x.urls, username: x.username || undefined, credential: x.credential || undefined }));
+  } catch (e) { cloudStatus('TURN settings unavailable; STUN only: ' + e.message); }
+  const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, ...extraIce] });
+  cloudPc = pc;
+  pc.ontrack = e => {
+    const stream = e.streams[0];
+    cloudStream = stream; cloudLastFrameAt = Date.now();
+    $('cloudVideo').srcObject = stream; $('cloudVideo').play().catch(()=>{});
+    cloudStatus('Live track received. Waiting for frames…');
+    $('cloudVideo').onloadeddata = () => {
+      const v = $('cloudVideo'); cloudLastFrameAt = Date.now();
+      cloudStatus('Frames decoded. Tap or drag the picture to control.');
+      if (cloudFrameWatchdog) clearInterval(cloudFrameWatchdog);
+      cloudFrameWatchdog = setInterval(() => { if (v.readyState >= 2 && Date.now() - cloudLastFrameAt > 5000) cloudStatus('Video stalled: no new frame for 5 s.'); }, 1500);
+      if (v.requestVideoFrameCallback){
+        const watch = () => { cloudLastFrameAt = Date.now(); if (cloudPc && cloudStream) v.requestVideoFrameCallback(watch); };
+        v.requestVideoFrameCallback(watch);
+      } else v.addEventListener('timeupdate', () => cloudLastFrameAt = Date.now());
+    };
+  };
+  pc.oniceconnectionstatechange = () => {
+    cloudStatus('ICE: ' + pc.iceConnectionState);
+    if (['failed','disconnected'].includes(pc.iceConnectionState) && cloudSessionId && cloudOfferId && !cloudRestartRequested){
+      cloudRestartRequested = true;
+      set(ref(db, base + '/restartRequest'), { sessionId: cloudSessionId, offerId: cloudOfferId, requestId: crypto.randomUUID(), createdAt: Date.now() })
+        .then(() => cloudStatus('ICE restart requested from device.')).catch(e => cloudStatus('Restart failed: ' + e.message));
+    }
+  };
+  pc.onicecandidate = e => {
+    if (!e.candidate || !cloudSessionId || !cloudOfferId) return;
+    const ufrag = e.candidate.usernameFragment || ((e.candidate.candidate.match(/\bufrag\s+([^\s]+)/) || [])[1] || null);
+    if (!ufrag || !cloudLocalUfrag || ufrag !== cloudLocalUfrag) return;
+    push(ref(db, base + '/adminCandidates'), { ...e.candidate.toJSON(), sessionId: cloudSessionId, offerId: cloudOfferId });
+  };
+  cloudOfferOff = onValue(ref(db, base + '/offer'), snap => {
+    const offer = snap.val();
+    if (!offer || !offer.sdp || !offer.sessionId || !offer.offerId || offer.offerId === cloudOfferId) return;
+    const epoch = ++cloudOfferEpoch;
+    cloudNegotiationQueue = cloudNegotiationQueue.then(async () => {
+      if (epoch !== cloudOfferEpoch) return;
+      const active = await get(ref(db, base + '/sessionId'));
+      if (epoch !== cloudOfferEpoch || active.val() !== offer.sessionId) return;
+      cloudSessionId = offer.sessionId; cloudOfferId = offer.offerId;
+      cloudLocalUfrag = ''; cloudRemoteUfrag = (offer.sdp.match(/^a=ice-ufrag:(.+)$/m) || [])[1] || '';
+      cloudRestartRequested = false;
+      cloudPendingIce = cloudPendingIce.filter(c => c && c.sessionId === offer.sessionId && c.offerId === offer.offerId).slice(-256);
+      try {
+        await pc.setRemoteDescription(new RTCSessionDescription(offer));
+        if (epoch !== cloudOfferEpoch || pc !== cloudPc) return;
+        for (const c of cloudPendingIce.splice(0)){
+          if (c.sessionId !== offer.sessionId || c.offerId !== offer.offerId) continue;
+          const { sessionId, offerId, usernameFragment, ...init } = c;
+          const ufrag = c.usernameFragment || ((String(c.candidate || '').match(/\bufrag\s+([^\s]+)/) || [])[1] || null);
+          if (!ufrag || ufrag !== cloudRemoteUfrag) continue;
+          await pc.addIceCandidate(new RTCIceCandidate(init));
+          if (epoch !== cloudOfferEpoch || pc !== cloudPc) return;
+        }
+        const answer = await pc.createAnswer();
+        if (epoch !== cloudOfferEpoch || pc !== cloudPc) return;
+        await pc.setLocalDescription(answer);
+        if (epoch !== cloudOfferEpoch || pc !== cloudPc) return;
+        cloudLocalUfrag = (pc.localDescription?.sdp?.match(/^a=ice-ufrag:(.+)$/m) || [])[1] || '';
+        await set(ref(db, base + '/answer'), { type: pc.localDescription.type, sdp: pc.localDescription.sdp, sessionId: offer.sessionId, offerId: offer.offerId, createdAt: Date.now() });
+        if (epoch === cloudOfferEpoch) cloudStatus('Answer sent. ICE negotiation continuing…');
+      } catch (e) { if (epoch === cloudOfferEpoch) cloudStatus('Negotiation failed: ' + e.message); }
+    }).catch(e => { if (epoch === cloudOfferEpoch) cloudStatus('Offer processing failed: ' + e.message); });
+  });
+  cloudIceOff = onChildAdded(ref(db, base + '/phoneCandidates'), snap => {
+    const c = snap.val();
+    if (!c || !cloudPc) return;
+    if (!cloudSessionId || c.sessionId !== cloudSessionId || c.offerId !== cloudOfferId){ cloudPendingIce.push(c); if (cloudPendingIce.length > 256) cloudPendingIce.shift(); return; }
+    const ufrag = c.usernameFragment || ((String(c.candidate || '').match(/\bufrag\s+([^\s]+)/) || [])[1] || null);
+    if (!ufrag || !cloudRemoteUfrag || ufrag !== cloudRemoteUfrag) return;
+    const { sessionId, offerId, usernameFragment, ...init } = c;
+    if (cloudPc.remoteDescription) cloudPc.addIceCandidate(new RTCIceCandidate(init)).catch(e => cloudStatus('ICE error: ' + e.message));
+    else cloudPendingIce.push(c);
+  });
+}
+$('connectCloudVideo').onclick = () => cloudConnect().catch(e => cloudStatus('Connect failed: ' + e.message));
+$('stopCloudVideo').onclick = cloudStop;
+$('cloudVideoFull').onclick = () => {
+  const el = $('cloudVideoBox');
+  if (document.fullscreenElement){ document.exitFullscreen().catch(e => cloudStatus('Exit failed: ' + e.message)); return; }
+  if (el.requestFullscreen) el.requestFullscreen().catch(e => cloudStatus('Fullscreen unavailable: ' + e.message));
+};
+$('requestCloudStart').onclick = () => { if (!selectedId) return; sendCommand('CLOUD_START', ''); };
+$('requestCloudStop').onclick = () => { if (!selectedId) return; sendCommand('CLOUD_STOP', ''); };
+$('saveTurnConfig').onclick = async () => {
+  const url = $('turnUrl').value.trim(), username = $('turnUsername').value.trim(), credential = $('turnCredential').value;
+  if (!url){ await set(ref(db, 'apppilot/config/webrtcIceServers'), null); $('turnConfigStatus').textContent = 'TURN cleared.'; return; }
+  const urls = url.split(/[\s,]+/).map(x => x.trim()).filter(Boolean);
+  if (!urls.length || urls.some(x => !/^(turn|turns):/i.test(x))){ alert('TURN URLs must start with turn: or turns:.'); return; }
+  if (!username || !credential){ alert('Provide TURN username and credential.'); return; }
+  try {
+    await set(ref(db, 'apppilot/config/webrtcIceServers'), { relay: { urls: urls.length === 1 ? urls[0] : urls, username, credential } });
+    $('turnConfigStatus').textContent = 'TURN saved.';
+  } catch (e) { $('turnConfigStatus').textContent = 'TURN save failed: ' + e.message; }
+};
+function videoPoint(e){
+  const v = $('cloudVideo'), r = v.getBoundingClientRect();
+  if (!v.videoWidth || !v.videoHeight) return null;
+  const scale = Math.min(r.width / v.videoWidth, r.height / v.videoHeight);
+  const w = v.videoWidth * scale, h = v.videoHeight * scale;
+  const left = r.left + (r.width - w) / 2, top = r.top + (r.height - h) / 2;
+  const x = (e.clientX - left) / w, y = (e.clientY - top) / h;
+  if (x < 0 || x > 1 || y < 0 || y > 1) return null;
+  return { x: Math.round(x * 10000), y: Math.round(y * 10000), px: e.clientX - r.left, py: e.clientY - r.top };
+}
+const cv = $('cloudVideoBox');
+cv.addEventListener('pointerdown', e => {
+  if (!selectedId) return;
+  const p = videoPoint(e); if (!p) return;
+  cloudPointerDown = { x: e.clientX, y: e.clientY, p };
+  cv.setPointerCapture(e.pointerId);
+  const dot = $('cloudPointer');
+  dot.style.display = 'block'; dot.style.left = p.px + 'px'; dot.style.top = p.py + 'px';
+});
+cv.addEventListener('pointermove', e => {
+  if (!cloudPointerDown) return;
+  const p = videoPoint(e); if (!p) return;
+  const dot = $('cloudPointer'); dot.style.left = p.px + 'px'; dot.style.top = p.py + 'px';
+});
+cv.addEventListener('pointerup', e => {
+  if (!cloudPointerDown) return;
+  const start = cloudPointerDown; cloudPointerDown = null;
+  const dx = e.clientX - start.x, dy = e.clientY - start.y;
+  let command = 'REMOTE_TAP', argument = start.p.x + ',' + start.p.y;
+  if (Math.hypot(dx, dy) > 35){
+    command = 'REMOTE_SWIPE';
+    argument = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+  }
+  sendCommand(command, argument);
+});
+cv.addEventListener('pointercancel', () => cloudPointerDown = null);
+
+/* ---------- local preview ---------- */
+$('loadLocalPreview').onclick = () => {
+  const raw = $('localControllerUrl').value.trim();
+  let u; try { u = new URL(raw); } catch (_) { alert('Enter a valid controller URL.'); return; }
+  if (u.protocol !== 'https:') { alert('Use the phone HTTPS controller URL (usually port 8081).'); return; }
+  $('localPreview').src = u.href;
+};
+$('toggleLocalCompact').onclick = () => {
+  const f = $('localPreviewWrap'), compact = f.dataset.compact !== '1';
+  f.dataset.compact = compact ? '1' : '0';
+  $('localPreview').style.height = compact ? '180px' : '640px';
+  $('toggleLocalCompact').textContent = compact ? 'Expand' : 'Compact';
+};
+$('openLocalFull').onclick = () => { const f = $('localPreviewWrap'); if (f.requestFullscreen) f.requestFullscreen().catch(e => alert('Fullscreen unavailable: ' + e.message)); };
+</script></body></html>

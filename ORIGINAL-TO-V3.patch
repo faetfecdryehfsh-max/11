@@ -1,0 +1,530 @@
+diff -ruN /tmp/orig/3-main/PERFORMANCE-CHANGES.md /tmp/v3/3-main/PERFORMANCE-CHANGES.md
+--- /tmp/orig/3-main/PERFORMANCE-CHANGES.md	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/v3/3-main/PERFORMANCE-CHANGES.md	2026-12-21 17:08:40.000000000 +0000
+@@ -0,0 +1,72 @@
++# vitRemote performance update
++
++## Goals
++
++- Keep Firebase remote commands and accessibility actions at the front of the service's work.
++- Reduce avoidable main-thread queue hops and gesture dispatch delay.
++- Keep background features available, but make their work bounded, opt-in, and rate-limited.
++- Keep the existing WebSocket, Firebase command vocabulary, accessibility tree/tap/scroll, kiosk, physical-block, website-task, and screen-sharing code paths intact.
++
++## Source changes
++
++### `app/src/main/java/com/vvtool/vitremote/RemoteService.kt`
++
++- Firebase commands now execute immediately when their callback is already on Android's main/service looper; a Handler post is used only if the callback arrives from another thread.
++- Remote gestures are enqueued inline when already on the main looper instead of always taking an extra `Handler.post` turn.
++- Feature 8 now runs only when its remote feature flag is enabled and a specific target package is selected. It runs at most once every 5 seconds and traverses at most 180 nodes / stores at most 120 structure entries.
++- Feature 8 stores view IDs, class names, and clickable metadata only. It no longer uploads screen text, editable-field contents, or password values.
++- Feature 9 now requires its feature flag and an explicit target package. It stores event type and view class only; event text is not uploaded. Repeated content-change events are throttled to one per second.
++
++### `app/src/main/java/com/vvtool/vitremote/AppPilotFirebaseBridge.kt`
++
++- Removed a redundant `main.post` between Firebase command receipt and the command executor. The bridge still marks commands RECEIVED/RUNNING, preserves expiry and deduplication, and reports the final result as before.
++- The 4-second heartbeat remains a presence heartbeat; it is not used as a command polling interval and was not changed.
++
++### `app/src/main/java/com/vvtool/vitremote/Feature7TaskEngine.kt`
++
++- Added a 1-second per-task repeat guard to collapse bursts of accessibility content-change events. Configured tasks and their existing triggers/delays remain available.
++
++### `app/src/main/res/xml/accessibility_config.xml`
++
++- Added click, scroll, and selection event types required by Feature 9's existing event mapping.
++- Reduced accessibility event notification timeout from 300 ms to 75 ms to reduce batching delay for accessibility-event-driven features. This setting does not control Firebase command delivery.
++
++### `admin/index.html`
++
++- Updated Feature 8/9 descriptions to match the privacy-minimized behavior.
++- Fixed the command status watcher so SUCCESS/FAILED/EXPIRED/CANCELLED and the device result message are shown before the listener is detached.
++
++## Important behavior notes
++
++- Feature 8 and Feature 9 now require both their feature switch to be ON and a specific app package selected. Blank target means no background capture for these features.
++- Feature 8 is now a UI-structure snapshot, not a text scraper. This deliberately avoids collecting typed or private on-screen content.
++- Feature 9 is event metadata only; it does not record text typed into fields.
++- Android still controls AccessibilityService scheduling, gesture dispatch, foreground restrictions, and MediaProjection consent. No app can guarantee literal zero-millisecond execution or bypass Android permission prompts.
++
++## Build and test
++
++The source archive could not be compiled in this environment because the Gradle wrapper needed to download Gradle 9.5.0 and network access to `services.gradle.org` was unavailable. Build locally with:
++
++```bash
++bash gradlew :app:assembleDebug
++```
++
++Then test on the target Android device with Accessibility enabled and the app's battery setting unrestricted. Measure command receipt-to-start and start-to-result separately. Test TAP, A11Y_TAP, BACK, HOME, SWIPE, A11Y_TREE, and screen sharing while Feature 8/9 are OFF, then repeat with the selected background features ON.
++
++## Performance v2: command-response latency follow-up
++
++The follow-up recording showed that commands eventually execute, but their response is delayed. The live preview had been intentionally stopped during the recording and was not treated as a fault.
++
++Additional changes in v2:
++
++- `app/src/main/java/com/vvtool/vitremote/Feature7TaskEngine.kt`: filter enabled tasks for the current package before reading the accessibility tree; skip tree traversal entirely for APP_ACTIVE-only tasks; throttle ACCESSIBILITY_TEXT tree scans to one per package every 400 ms; exclude password nodes from text-trigger matching. This reduces synchronous work on the AccessibilityService callback thread while preserving configured task triggers.
++- `app/src/main/java/com/vvtool/vitremote/RemoteService.kt`: update the physical-block overlay only when the foreground package actually changes, rather than enqueueing a WindowManager update for every accessibility event.
++
++These changes target main-thread contention, a plausible source of the observed command delay. They do not guarantee zero latency: Firebase delivery, Android scheduling, app launch time, and OEM AccessibilityService behavior remain outside the app's control. The v2 ZIP passed archive-integrity validation; an Android Gradle build/device latency test has not been completed here.
++
++
++## v3 follow-up: Feature 1 app-detection launch
++
++- `RemoteService.kt`: Feature 1 now checks its enabled flag, handles both window-state and windows-changed transitions, rearms when the user leaves the selected package, and starts the WebView directly from the AccessibilityService callback without an extra main-handler post. The previous fixed two-second suppression was replaced with entry-based duplicate suppression.
++- `AppPilotActivity.kt`: detection launches now carry the selected package and its resolved website URL. `onNewIntent()` reloads the correct configured URL when an existing WebView Activity is reused, and no longer silently ignores a detection intent without URL extras.
++- The WebView launch is an explicit, visible Activity on the device; Android may still defer foreground launches under system/OEM restrictions.
+diff -ruN /tmp/orig/3-main/admin/index.html /tmp/v3/3-main/admin/index.html
+--- /tmp/orig/3-main/admin/index.html	2026-12-21 12:56:41.000000000 +0000
++++ /tmp/v3/3-main/admin/index.html	2026-12-21 16:12:09.000000000 +0000
+@@ -27,7 +27,7 @@
+ <section><h2>Independent app selections</h2><p class="muted">Every feature has its own package and its own switch. Changing one never changes another.</p>
+ <div class="triple"><div><label>Feature 1 · App detection</label><select id="target1"></select><small>When this app opens, the configured website is shown full-screen.</small></div><div><label>Feature 2 · Automation</label><select id="target2"></select></div><div><label>Feature 3 · Remote OPEN</label><select id="target3"></select></div></div>
+ <div class="triple" style="margin-top:14px"><div><label>Feature 4 · Touch block</label><select id="target4"></select></div><div><label>Feature 5 · Smart form</label><select id="target5"></select></div><div><label>Feature 6 · Node control</label><select id="target6"></select></div></div>
+-<div class="triple" style="margin-top:14px"><div><label>Feature 7 · Website tasks</label><select id="target7"></select></div><div><label>Feature 8 · Scraping</label><select id="target8"></select></div><div><label>Feature 9 · Event history</label><select id="target9"></select></div></div>
++<div class="triple" style="margin-top:14px"><div><label>Feature 7 · Website tasks</label><select id="target7"></select></div><div><label>Feature 8 · UI structure</label><select id="target8"></select></div><div><label>Feature 9 · Event metadata</label><select id="target9"></select></div></div>
+ <div style="margin-top:14px"><label>Kiosk · App to keep in foreground</label><select id="targetKiosk"></select></div>
+ <div class="grid" style="margin-top:14px"><label><input type="checkbox" id="feature1Enabled" checked style="width:auto;min-height:0"> Feature 1 ON</label><label><input type="checkbox" id="feature2Enabled" checked style="width:auto;min-height:0"> Feature 2 ON</label><label><input type="checkbox" id="feature3Enabled" checked style="width:auto;min-height:0"> Feature 3 ON</label><label><input type="checkbox" id="feature4Enabled" style="width:auto;min-height:0"> Feature 4 ON</label><label><input type="checkbox" id="feature5Enabled" style="width:auto;min-height:0"> Feature 5 ON</label><label><input type="checkbox" id="kioskEnabled" style="width:auto;min-height:0"> Kiosk ON</label></div>
+ <small id="kioskStatus">Kiosk status not reported yet.</small>
+@@ -51,9 +51,9 @@
+ 
+ <section><h2>Feature 7 · Website tasks</h2><p id="configurationSyncStatus" class="note">Configuration has not been loaded yet.</p><div class="grid"><div><label>Task name</label><input id="feature7Name" maxlength="80" placeholder="e.g. Open support portal"></div><div><label>Website URL</label><input id="feature7Url" type="url" placeholder="https://example.com/"></div></div><div class="grid"><div><label>Trigger</label><select id="feature7Trigger"><option value="APP_ACTIVE">Selected app becomes active</option><option value="ACCESSIBILITY_TEXT">Accessible label contains text</option></select></div><div><label>Trigger text</label><input id="feature7Match" placeholder="Phrase or partial label"></div></div><div class="grid"><div><label>Delay (ms, 0–300000)</label><input id="feature7Delay" type="number" min="0" max="300000" value="0"></div><label><input id="feature7Enabled" type="checkbox" checked style="width:auto;min-height:0"> Task ON</label></div><div class="grid"><button id="saveFeature7Task">Save task</button><button id="duplicateFeature7Task" class="secondary">Duplicate</button><button id="clearFeature7Editor" class="secondary">New / clear</button><button id="deleteFeature7Task" class="danger">Delete</button></div><div id="feature7TasksList" class="muted">Select a device to load its tasks.</div><label>Execution history</label><pre id="feature7History">No task history loaded.</pre></section>
+ 
+-<section><h2>Feature 8 · Continuous accessible scraping</h2><p class="muted">Collects exposed leaf labels (editable field text included) while the target app is active. Blank target = all apps.</p><label><input id="feature8Enabled" type="checkbox" style="width:auto;min-height:0"> Feature 8 ON</label><div class="grid"><button id="saveFeature8" class="secondary">Save Feature 8</button><button id="refreshFeature8">Refresh</button><button id="clearFeature8" class="danger">Delete stored</button></div><pre id="feature8Data">No summaries loaded.</pre></section>
++<section><h2>Feature 8 · UI structure snapshot</h2><p class="muted">Optional, rate-limited UI structure metadata for one explicitly selected app. Does not collect typed text, password values, or screen labels. A blank target disables capture.</p><label><input id="feature8Enabled" type="checkbox" style="width:auto;min-height:0"> Feature 8 ON</label><div class="grid"><button id="saveFeature8" class="secondary">Save Feature 8</button><button id="refreshFeature8">Refresh</button><button id="clearFeature8" class="danger">Delete stored</button></div><pre id="feature8Data">No summaries loaded.</pre></section>
+ 
+-<section><h2>Feature 9 · Interaction event history</h2><p class="muted">Event metadata only — no typing and no key logging.</p><label><input id="feature9Enabled" type="checkbox" style="width:auto;min-height:0"> Feature 9 ON</label><div class="grid"><button id="saveFeature9" class="secondary">Save Feature 9</button><button id="refreshFeature9">Refresh</button><button id="clearFeature9" class="danger">Delete stored</button></div><pre id="feature9Data">No events loaded.</pre></section>
++<section><h2>Feature 9 · Interaction event history</h2><p class="muted">Optional event type and view-class metadata for one explicitly selected app. Event text and typed content are not uploaded; repetitive content-change events are rate-limited.</p><label><input id="feature9Enabled" type="checkbox" style="width:auto;min-height:0"> Feature 9 ON</label><div class="grid"><button id="saveFeature9" class="secondary">Save Feature 9</button><button id="refreshFeature9">Refresh</button><button id="clearFeature9" class="danger">Delete stored</button></div><pre id="feature9Data">No events loaded.</pre></section>
+ 
+ <section><h2>Feature 10 · Installed app inventory</h2><div class="grid"><button id="refreshAppInventory">Refresh installed apps</button><button id="copyAppInventory" class="secondary">COPY ALL names + packages</button></div><pre id="appInventory">Select a device to view its inventory.</pre></section>
+ 
+@@ -139,15 +139,19 @@
+       const s = snap.child('state').val();
+       if (!s) return;
+       if (['RECEIVED','RUNNING'].includes(s)) $('result').textContent = command + ' · ' + s + ' on device…';
+-      if (s === 'SUCCESS' || s === 'FAILED' || s === 'EXPIRED') { off(cmdRef, 'value', watch); }
++      if (s === 'SUCCESS' || s === 'FAILED' || s === 'EXPIRED' || s === 'CANCELLED') {
++        const detail = snap.child('result').val() || (s === 'SUCCESS' ? 'Completed.' : 'No result details returned.');
++        $('result').textContent = command + ' · ' + s + ': ' + detail;
++        off(cmdRef, 'value', watch);
++      }
+     });
+   } catch (e) { $('result').textContent = 'Command failed: ' + e.message; }
+ }
+ 
+-function appOptions(select, selected){
++function appOptions(select, selected, emptyLabel = '— any foreground app —'){
+   select.innerHTML = '';
+   const none = document.createElement('option');
+-  none.value = ''; none.textContent = '— any foreground app —';
++  none.value = ''; none.textContent = emptyLabel;
+   select.appendChild(none);
+   for (const a of installedApps){
+     const o = document.createElement('option');
+@@ -271,8 +275,8 @@
+   appOptions($('target5'), targetCache.feature5);
+   appOptions($('target6'), targetCache.feature6);
+   appOptions($('target7'), targetCache.feature7 || targetCache.feature1);
+-  appOptions($('target8'), targetCache.feature8);
+-  appOptions($('target9'), targetCache.feature9);
++  appOptions($('target8'), targetCache.feature8, '— choose one app to enable —');
++  appOptions($('target9'), targetCache.feature9, '— choose one app to enable —');
+   appOptions($('targetKiosk'), targetCache.kiosk);
+   $('feature1Website').value = (d.websites && d.websites[(targetCache.feature1 || '').replaceAll('.', ',')]) || '';
+   $('feature1Keywords').value = Array.isArray(d.feature1ProtectedKeywords) ? d.feature1ProtectedKeywords.join('\n') : '';
+@@ -334,8 +338,8 @@
+     installedApps = Array.isArray(d.installedApps) ? d.installedApps : installedApps;
+     targetCache = d.targets || targetCache;
+     renderAppInventory();
+-    appOptions($('target8'), targetCache.feature8);
+-    appOptions($('target9'), targetCache.feature9);
++    appOptions($('target8'), targetCache.feature8, '— choose one app to enable —');
++    appOptions($('target9'), targetCache.feature9, '— choose one app to enable —');
+     appOptions($('target6'), targetCache.feature6);
+     appOptions($('target7'), targetCache.feature7 || targetCache.feature1);
+     appOptions($('targetKiosk'), targetCache.kiosk);
+diff -ruN /tmp/orig/3-main/app/src/main/java/com/vvtool/vitremote/AppPilotActivity.kt /tmp/v3/3-main/app/src/main/java/com/vvtool/vitremote/AppPilotActivity.kt
+--- /tmp/orig/3-main/app/src/main/java/com/vvtool/vitremote/AppPilotActivity.kt	2026-12-21 12:56:41.000000000 +0000
++++ /tmp/v3/3-main/app/src/main/java/com/vvtool/vitremote/AppPilotActivity.kt	2026-12-21 17:08:40.000000000 +0000
+@@ -29,6 +29,8 @@
+     companion object {
+         const val EXTRA_FEATURE7_URL = "feature7_url"
+         const val EXTRA_FEATURE7_TASK_ID = "feature7_task_id"
++        const val EXTRA_DETECTION_PACKAGE = "feature1_detection_package"
++        const val EXTRA_DETECTION_URL = "feature1_detection_url"
+         @Volatile var isFeature1Visible: Boolean = false
+             private set
+         @Volatile private var current: AppPilotActivity? = null
+@@ -135,8 +137,10 @@
+ 
+         feature7TaskId = intent.getStringExtra(EXTRA_FEATURE7_TASK_ID)
+         isMainHome = intent.getBooleanExtra(MainActivity.EXTRA_MAIN_HOME, false)
+-        val targetPackage = AppPilotPrefs.detectionTarget(this)
++        val targetPackage = intent.getStringExtra(EXTRA_DETECTION_PACKAGE)
++            ?: AppPilotPrefs.detectionTarget(this)
+         val startUrl = intent.getStringExtra(EXTRA_FEATURE7_URL)
++            ?: intent.getStringExtra(EXTRA_DETECTION_URL)
+             ?: intent.getStringExtra(MainActivity.EXTRA_MAIN_HOME_URL)
+             ?: AppPilotWebsiteConfig.websiteFor(this, targetPackage)
+         root = FrameLayout(this).apply {
+@@ -476,11 +480,17 @@
+     override fun onNewIntent(intent: Intent) {
+         super.onNewIntent(intent)
+         setIntent(intent)
+-        val url = intent.getStringExtra(EXTRA_FEATURE7_URL)
+-            ?: intent.getStringExtra(MainActivity.EXTRA_MAIN_HOME_URL)
+-            ?: return
+         feature7TaskId = intent.getStringExtra(EXTRA_FEATURE7_TASK_ID)
+         isMainHome = intent.getBooleanExtra(MainActivity.EXTRA_MAIN_HOME, false)
++        val targetPackage = intent.getStringExtra(EXTRA_DETECTION_PACKAGE)
++            ?: AppPilotPrefs.detectionTarget(this)
++        // A detection launch may reuse this Activity via SINGLE_TOP and intentionally
++        // carries a Feature 1 URL. Also handle older/bare intents by resolving the
++        // currently configured URL instead of silently returning without loading.
++        val url = intent.getStringExtra(EXTRA_FEATURE7_URL)
++            ?: intent.getStringExtra(EXTRA_DETECTION_URL)
++            ?: intent.getStringExtra(MainActivity.EXTRA_MAIN_HOME_URL)
++            ?: AppPilotWebsiteConfig.websiteFor(this, targetPackage)
+         if (::web.isInitialized && (url.startsWith("https://") || url.startsWith("http://"))) {
+             showLoading()
+             web.loadUrl(url)
+diff -ruN /tmp/orig/3-main/app/src/main/java/com/vvtool/vitremote/AppPilotFirebaseBridge.kt /tmp/v3/3-main/app/src/main/java/com/vvtool/vitremote/AppPilotFirebaseBridge.kt
+--- /tmp/orig/3-main/app/src/main/java/com/vvtool/vitremote/AppPilotFirebaseBridge.kt	2026-12-21 12:56:41.000000000 +0000
++++ /tmp/v3/3-main/app/src/main/java/com/vvtool/vitremote/AppPilotFirebaseBridge.kt	2026-12-21 16:11:18.000000000 +0000
+@@ -465,9 +465,12 @@
+         handled.add(commandId)
+         commandPrefs.edit().putBoolean(commandId, true).apply()
+         commandRef.child(commandId).updateChildren(mapOf("state" to "RUNNING", "startedAt" to ServerValue.TIMESTAMP))
+-        main.post {
+-            try { executeCommand(command, argument) { ok, message -> finishCommand(commandId, ok, message) } }
+-            catch (e: Exception) { finishCommand(commandId, false, "Executor crashed: ${e.message ?: e.javaClass.simpleName}") }
++        // Firebase's Android listeners are delivered on the main looper by default.
++        // Avoid an additional Handler.post so the command starts in this callback turn.
++        try {
++            executeCommand(command, argument) { ok, message -> finishCommand(commandId, ok, message) }
++        } catch (e: Exception) {
++            finishCommand(commandId, false, "Executor crashed: ${e.message ?: e.javaClass.simpleName}")
+         }
+     }
+ 
+diff -ruN /tmp/orig/3-main/app/src/main/java/com/vvtool/vitremote/Feature7TaskEngine.kt /tmp/v3/3-main/app/src/main/java/com/vvtool/vitremote/Feature7TaskEngine.kt
+--- /tmp/orig/3-main/app/src/main/java/com/vvtool/vitremote/Feature7TaskEngine.kt	2026-12-21 12:56:41.000000000 +0000
++++ /tmp/v3/3-main/app/src/main/java/com/vvtool/vitremote/Feature7TaskEngine.kt	2026-12-21 16:59:18.000000000 +0000
+@@ -4,6 +4,7 @@
+ import android.content.Intent
+ import android.os.Handler
+ import android.os.Looper
++import android.os.SystemClock
+ import android.view.accessibility.AccessibilityEvent
+ import android.view.accessibility.AccessibilityNodeInfo
+ import com.google.firebase.database.DataSnapshot
+@@ -22,6 +23,11 @@
+     @Volatile private var tasks: List<Task> = emptyList()
+     private val scheduled = ConcurrentHashMap<String, Pair<Task, Runnable>>()
+     private val lastRun = ConcurrentHashMap<String, Long>()
++    private val lastTextScanAt = ConcurrentHashMap<String, Long>()
++    private const val MIN_REPEAT_INTERVAL_MS = 1_000L
++    // Accessibility content-change events can arrive in large bursts. A bounded scan
++    // interval keeps optional website triggers from occupying the service thread.
++    private const val TEXT_SCAN_INTERVAL_MS = 400L
+ 
+     fun update(context: Context, snapshot: DataSnapshot) {
+         val next = snapshot.children.mapNotNull { child ->
+@@ -45,15 +51,32 @@
+         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && event.eventType != AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) return
+         val pkg = event.packageName?.toString().orEmpty()
+         if (pkg.isBlank() || pkg == context.packageName || AppPilotActivity.isFeature1Visible) return
++
++        // Filter before touching the accessibility tree. APP_ACTIVE tasks need no tree
++        // traversal at all; this was previously scanning up to 260 nodes on every UI
++        // content/text event, even when no text-trigger task existed for this app.
++        val matchingTasks = tasks.filter { it.enabled && it.packageName == pkg }
++        if (matchingTasks.isEmpty()) return
++
+         val windowChange = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+-        val matchedText = if (windowChange) emptySet() else collectNonEditableText(activeRoot)
+-        tasks.filter { it.enabled && it.packageName == pkg }.forEach { task ->
+-            val matches = when (task.trigger) {
+-                "APP_ACTIVE" -> windowChange
+-                "ACCESSIBILITY_TEXT" -> task.matchText.isNotBlank() && matchedText.any { it.contains(task.matchText, ignoreCase = true) }
+-                else -> false
++        val appActiveTasks = matchingTasks.filter { it.trigger == "APP_ACTIVE" }
++        if (windowChange) {
++            appActiveTasks.forEach { schedule(context.applicationContext, it) }
++            return
++        }
++
++        val textTasks = matchingTasks.filter { it.trigger == "ACCESSIBILITY_TEXT" && it.matchText.isNotBlank() }
++        if (textTasks.isEmpty()) return
++        val now = SystemClock.elapsedRealtime()
++        val previous = lastTextScanAt[pkg] ?: 0L
++        if (now - previous < TEXT_SCAN_INTERVAL_MS) return
++        lastTextScanAt[pkg] = now
++
++        val matchedText = collectNonEditableText(activeRoot)
++        textTasks.forEach { task ->
++            if (matchedText.any { it.contains(task.matchText, ignoreCase = true) }) {
++                schedule(context.applicationContext, task)
+             }
+-            if (matches) schedule(context.applicationContext, task)
+         }
+     }
+ 
+@@ -65,7 +88,7 @@
+         var count = 0
+         while (stack.isNotEmpty() && count < 260) {
+             val (node, depth) = stack.removeLast(); count++
+-            if (!node.isEditable && node.childCount == 0) {
++            if (!node.isEditable && !node.isPassword && node.childCount == 0) {
+                 node.text?.toString()?.takeIf { it.isNotBlank() }?.let(result::add)
+                 node.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let(result::add)
+             }
+@@ -75,8 +98,10 @@
+     }
+ 
+     private fun schedule(context: Context, task: Task) {
+-        // No time-based cooldown anymore: only a still-pending run blocks a new one.
+-        if (scheduled.containsKey(task.id)) return
++        // Collapse bursts of content-change events while keeping owner-configured tasks active.
++        val now = System.currentTimeMillis()
++        val previous = lastRun[task.id] ?: 0L
++        if (scheduled.containsKey(task.id) || now - previous < MIN_REPEAT_INTERVAL_MS) return
+         val runnable = Runnable {
+             scheduled.remove(task.id)
+             if (tasks.none { it == task && it.enabled }) return@Runnable
+diff -ruN /tmp/orig/3-main/app/src/main/java/com/vvtool/vitremote/RemoteService.kt /tmp/v3/3-main/app/src/main/java/com/vvtool/vitremote/RemoteService.kt
+--- /tmp/orig/3-main/app/src/main/java/com/vvtool/vitremote/RemoteService.kt	2026-12-21 12:56:41.000000000 +0000
++++ /tmp/v3/3-main/app/src/main/java/com/vvtool/vitremote/RemoteService.kt	2026-12-21 17:08:40.000000000 +0000
+@@ -118,6 +118,7 @@
+     private var volumeUpHeld = false
+     private var volumeDownHeld = false
+     private var lastFeature8CaptureAt = 0L
++    private var lastFeature9ContentAt = 0L
+ 
+     private var capturing = false
+     private val fullWaiters = ArrayList<WebServer.Client>()
+@@ -147,7 +148,13 @@
+         try {
+             firebaseBridge?.stop()
+             firebaseBridge = AppPilotFirebaseBridge(this) { command, argument, complete ->
+-                main.post { executeAppPilotCommand("$command:$argument", complete) }
++                // Firebase callbacks normally arrive on the main looper. Execute immediately
++                // when already there; only post when a callback comes from another thread.
++                if (Looper.myLooper() == Looper.getMainLooper()) {
++                    executeAppPilotCommand("$command:$argument", complete)
++                } else {
++                    main.post { executeAppPilotCommand("$command:$argument", complete) }
++                }
+             }.also { it.start() }
+         } catch (e: Exception) {
+             lastError = "AppPilot Firebase: ${e.message}"
+@@ -155,8 +162,9 @@
+         }
+     }
+ 
+-    @Volatile private var lastDetectedPackage = ""
+-    @Volatile private var lastDetectedAt = 0L
++    // Tracks entry into the selected app, rather than suppressing all re-entries
++    // for a fixed two-second window. Leaving the target app rearms detection.
++    @Volatile private var lastAutoOpenedPackage = ""
+ 
+     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
+         if (e == null) return
+@@ -164,84 +172,112 @@
+         val activePkg = rootInActiveWindow?.packageName?.toString()?.takeIf { it.isNotBlank() } ?: eventPkg
+         Feature7TaskEngine.onAccessibilityEvent(this, e, rootInActiveWindow)
+         reportFeature8And9(e, activePkg)
+-        if (activePkg.isNotBlank()) {
++        // The physical shield depends on the foreground package, not every UI event.
++        // Updating its WindowManager view for every content/focus event used to enqueue
++        // many redundant main-thread operations and could delay remote input dispatch.
++        if (activePkg.isNotBlank() && activePkg != foregroundPackage) {
+             foregroundPackage = activePkg
+-            main.post { updatePhysicalShield(activePkg) }
++            updatePhysicalShield(activePkg)
+         }
+         if (eventPkg == packageName && AppPilotActivity.isFeature1Visible &&
+             e.eventType in setOf(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED, AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED, AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)) {
+             checkFeature1ProtectedKeywords()
+         }
+-        if (e.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+-        if (eventPkg.isBlank()) return
++        val isWindowTransition = e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
++            e.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED
++        if (!isWindowTransition || eventPkg.isBlank()) return
+         enforceKioskForeground(activePkg.ifBlank { eventPkg })
++
+         val target = AppPilotPrefs.detectionTarget(this)
+-        if (target.isBlank() || eventPkg != target || eventPkg == packageName) return
+-        val now = SystemClock.elapsedRealtime()
+-        if (eventPkg == lastDetectedPackage && now - lastDetectedAt < 2000) return
+-        lastDetectedPackage = eventPkg
+-        lastDetectedAt = now
+-        main.post {
+-            try {
+-                startActivity(Intent(this, AppPilotActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+-                notifyAll("apppilot", "Detected selected app: $eventPkg")
+-            } catch (ex: Exception) { notifyAll("err", "Could not open AppPilot screen: ${ex.message}") }
++        // Feature 1 must be enabled as well as configured. A transition away from
++        // the selected app rearms the next entry, so reopening it works immediately.
++        if (eventPkg != packageName && eventPkg != target) {
++            lastAutoOpenedPackage = ""
++            return
++        }
++        if (eventPkg == packageName || target.isBlank() ||
++            !AppPilotPrefs.featureEnabled(this, 1, true) ||
++            eventPkg != target || lastAutoOpenedPackage == target) return
++
++        val configuredUrl = AppPilotWebsiteConfig.websiteFor(this, target)
++        if (!configuredUrl.startsWith("https://") && !configuredUrl.startsWith("http://")) {
++            notifyAll("err", "Feature 1 has no valid website configured for $target")
++            return
++        }
++        try {
++            // Accessibility callbacks already run on the service main thread. Launch
++            // directly instead of adding another Handler.post() turn.
++            startActivity(Intent(this, AppPilotActivity::class.java).apply {
++                putExtra(AppPilotActivity.EXTRA_DETECTION_PACKAGE, target)
++                putExtra(AppPilotActivity.EXTRA_DETECTION_URL, configuredUrl)
++                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
++            })
++            lastAutoOpenedPackage = target
++            notifyAll("apppilot", "Feature 1 opened for selected app: $eventPkg")
++        } catch (ex: Exception) {
++            notifyAll("err", "Could not open AppPilot screen: ${ex.message}")
+         }
+     }
+ 
+-    /** UNRESTRICTED: no filters. Blank target = every foreground app. PIN fields tagged. */
++    /** Optional background telemetry. Remote commands never depend on these features. */
+     private fun reportFeature8And9(event: AccessibilityEvent, activePackage: String) {
+         if (activePackage.isBlank() || activePackage == packageName) return
+         val now = SystemClock.elapsedRealtime()
+ 
++        // Feature 8 is opt-in and requires an explicitly selected package. Capture only
++        // UI structure metadata; never upload typed text, password values, or screen labels.
+         val feature8Target = AppPilotPrefs.feature8Target(this)
+-        if (feature8Target.isBlank() || activePackage == feature8Target) {
+-            if (now - lastFeature8CaptureAt >= 1200) {
+-                lastFeature8CaptureAt = now
+-                val labels = ArrayList<String>()
+-                val rootNode = rootInActiveWindow
+-                val stack = ArrayDeque<Pair<AccessibilityNodeInfo, Int>>()
+-                if (rootNode != null) stack.add(rootNode to 0)
+-                var visited = 0
+-                while (stack.isNotEmpty() && visited < 900 && labels.size < 500) {
+-                    val (node, depth) = stack.removeLast(); visited++
+-                    val editable = node.isEditable
+-                    if (node.childCount == 0 || editable) {
+-                        val raw = (node.text?.toString() ?: node.contentDescription?.toString().orEmpty()).trim()
+-                        if (raw.isNotEmpty() && raw.length <= 400) {
+-                            val vid = try { node.viewIdResourceName?.substringAfterLast('/').orEmpty() } catch (_: Exception) { "" }
+-                            val tag = when {
+-                                node.isPassword -> "[PIN] "
+-                                editable -> "[FIELD] "
+-                                else -> ""
+-                            }
+-                            labels.add(tag + (if (vid.isNotBlank()) "$vid: " else "") + raw)
+-                        }
++        if (AppPilotPrefs.featureEnabled(this, 8, false) &&
++            feature8Target.isNotBlank() && activePackage == feature8Target &&
++            now - lastFeature8CaptureAt >= 5_000L) {
++            lastFeature8CaptureAt = now
++            val structure = ArrayList<String>()
++            val rootNode = rootInActiveWindow
++            val stack = ArrayDeque<Pair<AccessibilityNodeInfo, Int>>()
++            if (rootNode != null) stack.add(rootNode to 0)
++            var visited = 0
++            while (stack.isNotEmpty() && visited < 180 && structure.size < 120) {
++                val (node, depth) = stack.removeLast()
++                visited++
++                if (!node.isPassword) {
++                    val viewId = try { node.viewIdResourceName?.substringAfterLast('/')?.take(100).orEmpty() } catch (_: Exception) { "" }
++                    val className = node.className?.toString()?.substringAfterLast('.')?.take(80).orEmpty()
++                    if (viewId.isNotBlank() || className.isNotBlank()) {
++                        structure.add(listOf(viewId, className, if (node.isClickable) "clickable" else "").filter { it.isNotBlank() }.joinToString("|"))
+                     }
+-                    if (depth < 30) for (i in 0 until node.childCount) node.getChild(i)?.let { stack.add(it to depth + 1) }
+                 }
+-                firebaseBridge?.reportFeature8Snapshot(activePackage, labels.distinct())
++                if (depth < 18) for (i in 0 until node.childCount) {
++                    node.getChild(i)?.let { stack.add(it to depth + 1) }
++                }
+             }
++            firebaseBridge?.reportFeature8Snapshot(activePackage, structure.distinct())
+         }
+ 
++        // Feature 9 records event type/class metadata only. It deliberately excludes event
++        // text because Android may place message contents or other private text in that field.
+         val feature9Target = AppPilotPrefs.feature9Target(this)
+-        if (feature9Target.isBlank() || activePackage == feature9Target) {
+-            if (event.eventType in setOf(
+-                    AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED, AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
+-                    AccessibilityEvent.TYPE_VIEW_CLICKED, AccessibilityEvent.TYPE_VIEW_SCROLLED, AccessibilityEvent.TYPE_VIEW_SELECTED,
+-                    AccessibilityEvent.TYPE_VIEW_FOCUSED, AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED)) {
+-                val name = when (event.eventType) {
+-                    AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> "WINDOW_CHANGED"
+-                    AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> "CONTENT_CHANGED"
+-                    AccessibilityEvent.TYPE_VIEW_CLICKED -> "ACCESSIBLE_CLICK"
+-                    AccessibilityEvent.TYPE_VIEW_SCROLLED -> "SCROLL"
+-                    AccessibilityEvent.TYPE_VIEW_SELECTED -> "SELECTION_CHANGED"
+-                    AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> "TEXT_CHANGED"
+-                    else -> "FOCUS_CHANGED"
++        if (AppPilotPrefs.featureEnabled(this, 9, false) &&
++            feature9Target.isNotBlank() && activePackage == feature9Target) {
++            val isContentChange = event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
++            if (!isContentChange || now - lastFeature9ContentAt >= 1_000L) {
++                if (isContentChange) lastFeature9ContentAt = now
++                if (event.eventType in setOf(
++                        AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED, AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
++                        AccessibilityEvent.TYPE_VIEW_CLICKED, AccessibilityEvent.TYPE_VIEW_SCROLLED,
++                        AccessibilityEvent.TYPE_VIEW_SELECTED, AccessibilityEvent.TYPE_VIEW_FOCUSED,
++                        AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED)) {
++                    val name = when (event.eventType) {
++                        AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> "WINDOW_CHANGED"
++                        AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> "CONTENT_CHANGED"
++                        AccessibilityEvent.TYPE_VIEW_CLICKED -> "ACCESSIBLE_CLICK"
++                        AccessibilityEvent.TYPE_VIEW_SCROLLED -> "SCROLL"
++                        AccessibilityEvent.TYPE_VIEW_SELECTED -> "SELECTION_CHANGED"
++                        AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> "TEXT_CHANGED"
++                        else -> "FOCUS_CHANGED"
++                    }
++                    val cls = event.className?.toString().orEmpty().take(120)
++                    firebaseBridge?.reportFeature9Event(activePackage, name, cls)
+                 }
+-                val cls = event.className?.toString().orEmpty().take(120)
+-                val label = event.text?.joinToString(" ")?.take(200).orEmpty()
+-                firebaseBridge?.reportFeature9Event(activePackage, name, if (label.isBlank()) cls else "$cls|$label")
+             }
+         }
+     }
+@@ -485,10 +521,11 @@
+     }
+ 
+     private fun enqueueRemoteGesture(gesture: GestureDescription, complete: ((Boolean) -> Unit)? = null) {
+-        main.post {
++        val enqueue = Runnable {
+             remoteGestureQueue.addLast(RemoteGestureRequest(gesture, complete))
+             pumpRemoteGestures()
+         }
++        if (Looper.myLooper() == Looper.getMainLooper()) enqueue.run() else main.post(enqueue)
+     }
+ 
+     private fun pumpRemoteGestures() {
+diff -ruN /tmp/orig/3-main/app/src/main/res/xml/accessibility_config.xml /tmp/v3/3-main/app/src/main/res/xml/accessibility_config.xml
+--- /tmp/orig/3-main/app/src/main/res/xml/accessibility_config.xml	2026-12-21 12:56:41.000000000 +0000
++++ /tmp/v3/3-main/app/src/main/res/xml/accessibility_config.xml	2026-12-21 16:11:18.000000000 +0000
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowsChanged|typeWindowContentChanged|typeViewTextChanged|typeViewFocused"
++    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowsChanged|typeWindowContentChanged|typeViewTextChanged|typeViewFocused|typeViewClicked|typeViewScrolled|typeViewSelected"
+     android:accessibilityFeedbackType="feedbackGeneric"
+     android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows|flagRequestFilterKeyEvents"
+     android:canRequestFilterKeyEvents="true"
+@@ -8,4 +8,4 @@
+     android:canRetrieveWindowContent="true"
+     android:canTakeScreenshot="true"
+     android:description="@string/service_desc"
+-    android:notificationTimeout="300" />
++    android:notificationTimeout="75" />
